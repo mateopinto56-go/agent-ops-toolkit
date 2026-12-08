@@ -57,7 +57,13 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(json.loads(outside.read_text())["model"], "keep")
 
     def test_unknown_profile_fails(self):
-        self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
+        r = run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("unknown profile: nope (available: stable)", r.stderr)
+
+    def test_apply_without_name_fails(self):
+        r = run("profile-switch", "apply", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 2); self.assertIn("apply needs a profile NAME", r.stderr)
+        self.assertNotIn("unknown profile", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()

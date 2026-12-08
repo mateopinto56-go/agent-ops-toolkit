@@ -17,6 +17,8 @@ def main():
     ap.add_argument("--profiles", required=True); ap.add_argument("--agents-dir", required=True)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
+    if a.cmd == "apply" and not a.name:
+        ap.error("apply needs a profile NAME")
     profiles = json.loads(Path(a.profiles).read_text())["profiles"]
     d = Path(a.agents_dir)
     if a.cmd == "status":
@@ -26,7 +28,7 @@ def main():
             print(f"{agent_file.stem}: model={cur.get('model')} effort={cur.get('effort')} matches={','.join(match) or '-'}")
         return 0
     if a.name not in profiles:
-        sys.exit(f"unknown profile: {a.name}")
+        sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
     changed = 0
     for agent, want in profiles[a.name].items():
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", agent) or ".." in agent:
