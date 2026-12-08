@@ -21,6 +21,10 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "0", "--", "sh", "-c", "echo hello")
         self.assertNotIn("hello", r.stdout); self.assertIn("exit=0", r.stdout)
 
+    def test_output_under_tail_is_printed_in_full(self):
+        r = run("bounded-run", "--tail", "10", "--", "sh", "-c", "echo hello")
+        self.assertIn("hello", r.stdout); self.assertNotIn("omitted", r.stdout)
+
     def test_negative_tail_is_rejected(self):
         r = run("bounded-run", "--tail", "-1", "--", "sh", "-c", "echo hello")
         self.assertEqual(r.returncode, 2)

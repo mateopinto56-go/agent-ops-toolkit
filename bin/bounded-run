@@ -35,7 +35,7 @@ def main():
         data = fh.read()
     if len(data) > a.tail:
         sys.stdout.write(f"[... {len(data) - a.tail} bytes omitted, see log ...]\n")
-    sys.stdout.write(data[len(data) - a.tail:].decode(errors="replace") if a.tail else "")
+    sys.stdout.write(data[-a.tail:].decode(errors="replace") if a.tail else "")
     print(f"\nexit={code} log={log}")
     return code
 
