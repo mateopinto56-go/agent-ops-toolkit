@@ -19,6 +19,8 @@ def main():
     a = ap.parse_args()
     profiles = json.loads(Path(a.profiles).read_text())["profiles"]
     d = Path(a.agents_dir)
+    if not d.is_dir():
+        sys.exit(f"agents dir not found: {d}")
     if a.cmd == "status":
         for agent_file in sorted(d.glob("*.json")):
             cur = json.loads(agent_file.read_text())

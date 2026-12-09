@@ -59,5 +59,11 @@ class ProfileSwitch(unittest.TestCase):
     def test_unknown_profile_fails(self):
         self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
 
+    def test_missing_agents_dir_fails(self):
+        for cmd in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *cmd, "--profiles", self.prof, "--agents-dir", self.d / "typo")
+            self.assertNotEqual(r.returncode, 0, cmd)
+            self.assertIn("agents dir not found", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()
