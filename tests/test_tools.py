@@ -17,6 +17,11 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
+    def test_unwritable_log_fails_cleanly(self):
+        log = Path(tempfile.mkdtemp()) / "missing-dir" / "o.log"
+        r = run("bounded-run", "--log", log, "--", "echo", "hi")
+        self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr); self.assertIn("cannot open log", r.stderr)
+
     def test_timeout_returns_124(self):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)

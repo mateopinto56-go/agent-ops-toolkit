@@ -23,7 +23,12 @@ def main():
     else:
         fd, log = tempfile.mkstemp(prefix="bounded-run-", suffix=".log")
         os.close(fd)
-    with open(log, "wb") as fh:
+    try:
+        fh = open(log, "wb")
+    except OSError as e:
+        print(f"bounded-run: cannot open log {log}: {e.strerror}", file=sys.stderr)
+        return 2
+    with fh:
         p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             code = p.wait(timeout=a.timeout)
