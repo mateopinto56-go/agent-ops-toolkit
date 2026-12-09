@@ -59,5 +59,13 @@ class ProfileSwitch(unittest.TestCase):
     def test_unknown_profile_fails(self):
         self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
 
+    def test_status_skips_invalid_agent_json(self):
+        (self.d / "agents" / "broken.json").write_text("{not json")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("builder:", r.stdout)
+        self.assertIn("broken:", r.stdout)
+        self.assertIn("invalid-json", r.stdout)
+
 if __name__ == "__main__":
     unittest.main()

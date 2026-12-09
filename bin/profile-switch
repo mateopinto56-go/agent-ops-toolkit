@@ -21,7 +21,11 @@ def main():
     d = Path(a.agents_dir)
     if a.cmd == "status":
         for agent_file in sorted(d.glob("*.json")):
-            cur = json.loads(agent_file.read_text())
+            try:
+                cur = json.loads(agent_file.read_text())
+            except json.JSONDecodeError:
+                print(f"{agent_file.stem}: invalid-json")
+                continue
             match = [n for n, p in profiles.items() if agent_file.stem in p and all(cur.get(k) == v for k, v in p[agent_file.stem].items())]
             print(f"{agent_file.stem}: model={cur.get('model')} effort={cur.get('effort')} matches={','.join(match) or '-'}")
         return 0
