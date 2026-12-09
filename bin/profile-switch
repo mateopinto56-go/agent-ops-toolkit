@@ -18,6 +18,9 @@ def main():
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
     profiles = json.loads(Path(a.profiles).read_text())["profiles"]
+    for pname, p in profiles.items():
+        if not isinstance(p, dict) or any(not isinstance(v, dict) for v in p.values()):
+            sys.exit(f'profile {pname!r} must map agent names to objects like {{"model": ..., "effort": ...}}')
     d = Path(a.agents_dir)
     if a.cmd == "status":
         for agent_file in sorted(d.glob("*.json")):

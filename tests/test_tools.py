@@ -56,6 +56,12 @@ class ProfileSwitch(unittest.TestCase):
         self.assertIn("invalid agent name", r.stdout)
         self.assertEqual(json.loads(outside.read_text())["model"], "keep")
 
+    def test_non_object_agent_entry_fails_cleanly(self):
+        self.prof.write_text(json.dumps({"profiles": {"p": {"builder": "gpt-5"}}}))
+        for args in (("apply", "p"), ("status",)):
+            r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertNotEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr); self.assertIn("must map agent names", r.stderr)
+
     def test_unknown_profile_fails(self):
         self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
 
