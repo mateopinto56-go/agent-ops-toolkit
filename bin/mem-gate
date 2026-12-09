@@ -9,7 +9,10 @@ import argparse, os, re, subprocess, sys
 
 def read_metrics():
     if "MEM_GATE_FREE_PCT" in os.environ:
-        return float(os.environ["MEM_GATE_FREE_PCT"]), float(os.environ.get("MEM_GATE_SWAP_MB", 0))
+        try:
+            return float(os.environ["MEM_GATE_FREE_PCT"]), float(os.environ.get("MEM_GATE_SWAP_MB", 0))
+        except ValueError:
+            raise SystemExit("invalid MEM_GATE_FREE_PCT or MEM_GATE_SWAP_MB value")
     if sys.platform == "darwin":
         vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
         page = int(re.search(r"page size of (\d+)", vm).group(1))

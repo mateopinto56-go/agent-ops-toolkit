@@ -31,6 +31,11 @@ class MemGate(unittest.TestCase):
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
 
+    def test_invalid_env_value_is_graceful(self):
+        r = run("mem-gate", env={"MEM_GATE_FREE_PCT": "not-a-number"})
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("Traceback", r.stderr)
+
 class ProfileSwitch(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()); (self.d / "agents").mkdir()
