@@ -17,7 +17,10 @@ def main():
     ap.add_argument("--profiles", required=True); ap.add_argument("--agents-dir", required=True)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
-    profiles = json.loads(Path(a.profiles).read_text())["profiles"]
+    prof_path = Path(a.profiles)
+    if not prof_path.exists():
+        sys.exit(f"profiles file not found: {a.profiles}")
+    profiles = json.loads(prof_path.read_text())["profiles"]
     d = Path(a.agents_dir)
     if a.cmd == "status":
         for agent_file in sorted(d.glob("*.json")):

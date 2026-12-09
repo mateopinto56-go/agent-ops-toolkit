@@ -59,5 +59,12 @@ class ProfileSwitch(unittest.TestCase):
     def test_unknown_profile_fails(self):
         self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
 
+    def test_missing_profiles_file_no_traceback(self):
+        missing = self.d / "missing.json"
+        r = run("profile-switch", "status", "--profiles", missing, "--agents-dir", self.d / "agents")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("FileNotFoundError", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()
