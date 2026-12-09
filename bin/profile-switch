@@ -34,13 +34,13 @@ def main():
         f = d / f"{agent}.json"
         if not f.exists():
             print(f"skip (no file): {agent}"); continue
-        cur = json.loads(f.read_text())
+        cur = json.loads(f.read_text(encoding="utf-8"))
         new = {**cur, **want}
         if new != cur:
             changed += 1
             print(f"{'would change' if a.dry else 'changed'}: {agent}")
             if not a.dry:
-                f.write_text(json.dumps(new, indent=2) + "\n")
+                f.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{changed} agent(s) {'would change' if a.dry else 'updated'}")
     return 0
 

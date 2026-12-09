@@ -59,5 +59,11 @@ class ProfileSwitch(unittest.TestCase):
     def test_unknown_profile_fails(self):
         self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
 
+    def test_apply_keeps_non_ascii_text_readable(self):
+        f = self.d / "agents" / "builder.json"
+        f.write_text(json.dumps({"model": "old", "prompt": "Revisa la canción, señor"}, ensure_ascii=False), encoding="utf-8")
+        run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertIn("Revisa la canción, señor", f.read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()
