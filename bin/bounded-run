@@ -18,6 +18,8 @@ def main():
     cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
     if not cmd:
         ap.error("missing command")
+    if a.tail < 0:
+        ap.error("--tail must be >= 0")
     if a.log:
         log = a.log
     else:
@@ -33,7 +35,7 @@ def main():
         data = fh.read()
     if len(data) > a.tail:
         sys.stdout.write(f"[... {len(data) - a.tail} bytes omitted, see log ...]\n")
-    sys.stdout.write(data[-a.tail:].decode(errors="replace"))
+    sys.stdout.write(data[-a.tail:].decode(errors="replace") if a.tail else "")
     print(f"\nexit={code} log={log}")
     return code
 
