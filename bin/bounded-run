@@ -29,6 +29,8 @@ def main():
             code = p.wait(timeout=a.timeout)
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
+    if code < 0:
+        code = 128 - code  # killed by signal N: shell convention 128+N, never a negative number
     with open(log, "rb") as fh:
         data = fh.read()
     if len(data) > a.tail:

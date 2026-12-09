@@ -17,6 +17,10 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
+    def test_killed_by_signal_returns_128_plus_signal(self):
+        r = run("bounded-run", "--", "sh", "-c", "kill -9 $$")
+        self.assertEqual(r.returncode, 137); self.assertIn("exit=137", r.stdout)
+
     def test_timeout_returns_124(self):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
