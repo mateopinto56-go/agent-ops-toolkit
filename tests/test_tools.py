@@ -56,6 +56,12 @@ class ProfileSwitch(unittest.TestCase):
         self.assertIn("invalid agent name", r.stdout)
         self.assertEqual(json.loads(outside.read_text())["model"], "keep")
 
+    def test_status_survives_invalid_agent_file(self):
+        (self.d / "agents" / "broken.json").write_text("{bad")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("broken: invalid agent JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
+
     def test_unknown_profile_fails(self):
         self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
 
