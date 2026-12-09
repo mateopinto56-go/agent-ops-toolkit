@@ -25,10 +25,21 @@ def main():
         os.close(fd)
     with open(log, "wb") as fh:
         p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        got = []
+        def forward(sig, _frame):
+            got.append(sig)
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(s, forward)
         try:
             code = p.wait(timeout=a.timeout)
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
+        if got:
+            code = 128 + got[0]  # we were told to stop: the child group is already killed
     with open(log, "rb") as fh:
         data = fh.read()
     if len(data) > a.tail:

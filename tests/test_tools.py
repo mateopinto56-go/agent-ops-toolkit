@@ -17,6 +17,23 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
+    def test_sigterm_kills_the_child_group(self):
+        import signal, time
+        d = Path(tempfile.mkdtemp()); pidfile = d / "pid"
+        p = subprocess.Popen([sys.executable, str(BIN / "bounded-run"), "--log", str(d / "l"), "--", "sh", "-c", f"echo $$ > {pidfile}; sleep 30"], stdout=subprocess.PIPE, text=True)
+        for _ in range(50):
+            if pidfile.exists() and pidfile.read_text().strip(): break
+            time.sleep(0.1)
+        child = int(pidfile.read_text()); p.send_signal(signal.SIGTERM)
+        rc = p.wait(timeout=10); time.sleep(0.3)
+        try:
+            os.kill(child, 0); alive = True
+        except ProcessLookupError:
+            alive = False
+        if alive: os.kill(child, signal.SIGKILL)
+        self.assertFalse(alive, "child survived SIGTERM sent to bounded-run")
+        self.assertEqual(rc, 143)
+
     def test_timeout_returns_124(self):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
