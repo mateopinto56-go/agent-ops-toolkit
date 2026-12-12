@@ -21,6 +21,32 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
 
+    def test_missing_command_returns_127_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = Path(tmp) / "missing-command"
+            log = Path(tmp) / "missing.log"
+            r = run("bounded-run", "--log", log, "--", command)
+            self.assertEqual(r.returncode, 127)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(len(r.stderr.splitlines()), 1)
+            self.assertIn(str(command), r.stderr)
+            self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
+            self.assertEqual(log.read_bytes(), b"")
+
+    def test_nonexecutable_command_returns_127_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = Path(tmp) / "nonexecutable-command"
+            command.write_text("#!/bin/sh\nexit 0\n")
+            command.chmod(0o644)
+            log = Path(tmp) / "permission.log"
+            r = run("bounded-run", "--log", log, "--", command)
+            self.assertEqual(r.returncode, 127)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(len(r.stderr.splitlines()), 1)
+            self.assertIn(str(command), r.stderr)
+            self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
+            self.assertEqual(log.read_bytes(), b"")
+
 class MemGate(unittest.TestCase):
     def test_ok(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "40", "MEM_GATE_SWAP_MB": "10"}).returncode, 0)

@@ -4,7 +4,8 @@
   bounded-run [--timeout SECONDS] [--tail BYTES] [--log FILE] -- COMMAND [ARGS...]
 
 Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's,
-or 124 on timeout (the whole process group is killed). Truncated console output proves nothing: check the exit code.
+127 if the command is missing or permission is denied, or 124 on timeout (the whole process group is killed).
+Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, signal, subprocess, sys, tempfile
 
@@ -24,11 +25,16 @@ def main():
         fd, log = tempfile.mkstemp(prefix="bounded-run-", suffix=".log")
         os.close(fd)
     with open(log, "wb") as fh:
-        p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            code = p.wait(timeout=a.timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
+            p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        except (FileNotFoundError, PermissionError) as exc:
+            print(f"bounded-run: {exc}", file=sys.stderr)
+            code = 127
+        else:
+            try:
+                code = p.wait(timeout=a.timeout)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
     with open(log, "rb") as fh:
         data = fh.read()
     if len(data) > a.tail:
