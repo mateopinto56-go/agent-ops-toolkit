@@ -19,6 +19,16 @@ export PATH="$PWD/bin:$PATH"
 
 Python 3.8+. Standard library only.
 
+## We install it for you
+
+Rather not set it up yourself? We can do it for you:
+
+- put `bounded-run` and `mem-gate` in front of your agents, CI jobs or scheduled tasks;
+- tune timeouts, log tails, memory thresholds and `profile-switch` profiles to your machines;
+- leave it tested, documented and handed over to your team.
+
+Tell us what you run today and you get scope and timeline before any work starts: [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit).
+
 ## Example
 
 ```sh
@@ -36,7 +46,3 @@ bash tests/run.sh
 ## License
 
 MIT, see [LICENSE](LICENSE).
-
----
-
-Want it set up for you? → [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit)
