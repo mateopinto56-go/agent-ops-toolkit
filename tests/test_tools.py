@@ -103,5 +103,36 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 2); self.assertIn("apply needs a profile NAME", r.stderr)
         self.assertNotIn("unknown profile", r.stderr)
 
+    def test_missing_profiles_file_fails_cleanly(self):
+        r = run("profile-switch", "status", "--profiles", self.d / "nope.json", "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("cannot read profiles file", r.stderr)
+
+    def test_missing_agents_dir_fails_for_status_and_apply(self):
+        for args in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "typo")
+            self.assertEqual(r.returncode, 1); self.assertIn("agents dir not found", r.stderr)
+
+    def test_status_reports_invalid_agent_json_and_continues(self):
+        (self.d / "agents" / "aaa.json").write_text("{not json")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
+
+    def test_non_object_profile_entry_is_rejected(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": "new/x"}}}))
+        for args in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("stable.builder must be an object", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
+    def test_apply_keeps_non_ascii_text_readable(self):
+        f = self.d / "agents" / "builder.json"
+        f.write_text(json.dumps({"model": "old", "prompt": "revisá el código"}, ensure_ascii=False), encoding="utf-8")
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents", env={"PYTHONIOENCODING": "ascii", "LC_ALL": "C"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()
