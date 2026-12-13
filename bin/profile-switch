@@ -20,9 +20,14 @@ def main():
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
     try:
-        profiles = json.loads(Path(a.profiles).read_text(encoding="utf-8"))["profiles"]
+        data = json.loads(Path(a.profiles).read_text(encoding="utf-8"))
     except OSError as exc:
         sys.exit(f"cannot read profiles file: {exc}")
+    except ValueError:
+        data = None
+    profiles = data.get("profiles") if isinstance(data, dict) else None
+    if not isinstance(profiles, dict):
+        sys.exit(f'invalid profiles file {a.profiles}: profiles file must contain a "profiles" object')
     for name, prof in profiles.items():
         if not isinstance(prof, dict):
             sys.exit(f"invalid profiles file: {name} must be an object")
