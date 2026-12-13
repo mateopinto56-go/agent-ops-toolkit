@@ -20,7 +20,7 @@ def main():
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
     try:
-        profiles = json.loads(Path(a.profiles).read_text())["profiles"]
+        profiles = json.loads(Path(a.profiles).read_text(encoding="utf-8"))["profiles"]
     except OSError as exc:
         sys.exit(f"cannot read profiles file: {exc}")
     for name, prof in profiles.items():
@@ -36,7 +36,7 @@ def main():
         bad = 0
         for agent_file in sorted(d.glob("*.json")):
             try:
-                cur = json.loads(agent_file.read_text())
+                cur = json.loads(agent_file.read_text(encoding="utf-8"))
             except ValueError as exc:
                 print(f"{agent_file.stem}: invalid JSON ({exc})"); bad += 1; continue
             match = [n for n, p in profiles.items() if agent_file.stem in p and all(cur.get(k) == v for k, v in p[agent_file.stem].items())]
@@ -51,13 +51,13 @@ def main():
         f = d / f"{agent}.json"
         if not f.exists():
             print(f"skip (no file): {agent}"); continue
-        cur = json.loads(f.read_text())
+        cur = json.loads(f.read_text(encoding="utf-8"))
         new = {**cur, **want}
         if new != cur:
             changed += 1
             print(f"{'would change' if a.dry else 'changed'}: {agent}")
             if not a.dry:
-                f.write_text(json.dumps(new, indent=2) + "\n")
+                f.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{changed} agent(s) {'would change' if a.dry else 'updated'}")
     return 0
 

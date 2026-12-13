@@ -127,5 +127,12 @@ class ProfileSwitch(unittest.TestCase):
             self.assertIn("stable.builder must be an object", r.stderr)
         self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
 
+    def test_apply_keeps_non_ascii_text_readable(self):
+        f = self.d / "agents" / "builder.json"
+        f.write_text(json.dumps({"model": "old", "prompt": "revisá el código"}, ensure_ascii=False), encoding="utf-8")
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents", env={"PYTHONIOENCODING": "ascii", "LC_ALL": "C"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()
