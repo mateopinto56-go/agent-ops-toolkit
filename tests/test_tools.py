@@ -59,6 +59,10 @@ class BoundedRun(unittest.TestCase):
             self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
             self.assertEqual(log.read_bytes(), b"")
 
+    def test_signal_death_reports_128_plus_signal(self):
+        r = run("bounded-run", "--", "sh", "-c", "kill -TERM $$")
+        self.assertEqual(r.returncode, 143); self.assertIn("exit=143", r.stdout)
+
 class MemGate(unittest.TestCase):
     def test_ok(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "40", "MEM_GATE_SWAP_MB": "10"}).returncode, 0)

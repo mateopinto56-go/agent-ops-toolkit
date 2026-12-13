@@ -3,8 +3,8 @@
 
   bounded-run [--timeout SECONDS] [--tail BYTES] [--log FILE] -- COMMAND [ARGS...]
 
-Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's,
-127 if the command is missing or permission is denied, or 124 on timeout (the whole process group is killed).
+Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
+(128+N if it died from signal N), 127 if the command is missing or permission is denied, or 124 on timeout (the whole process group is killed).
 Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, signal, subprocess, sys, tempfile
@@ -35,6 +35,8 @@ def main():
         else:
             try:
                 code = p.wait(timeout=a.timeout)
+                if code < 0:
+                    code = 128 - code
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
     with open(log, "rb") as fh:
