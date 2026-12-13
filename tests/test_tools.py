@@ -171,5 +171,13 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
 
+    def test_apply_writes_nothing_when_an_agent_file_is_invalid(self):
+        (self.d / "agents" / "broken.json").write_text("{bad")
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "broken": {"model": "new/x"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("broken: invalid JSON", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
 if __name__ == "__main__":
     unittest.main()
