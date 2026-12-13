@@ -138,6 +138,13 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("cannot read profiles file", r.stderr)
 
+    def test_malformed_profiles_file_fails_cleanly(self):
+        for text in ("{}", "{bad", '{"profiles": []}'):
+            self.prof.write_text(text)
+            r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual(r.returncode, 1, text); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn('profiles file must contain a "profiles" object', r.stderr)
+
     def test_missing_agents_dir_fails_for_status_and_apply(self):
         for args in (["status"], ["apply", "stable"]):
             r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "typo")
@@ -163,6 +170,14 @@ class ProfileSwitch(unittest.TestCase):
         r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents", env={"PYTHONIOENCODING": "ascii", "LC_ALL": "C"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
+
+    def test_apply_writes_nothing_when_an_agent_file_is_invalid(self):
+        (self.d / "agents" / "broken.json").write_text("{bad")
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "broken": {"model": "new/x"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("broken: invalid JSON", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
 
 if __name__ == "__main__":
     unittest.main()

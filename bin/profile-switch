@@ -6,6 +6,7 @@
 
 Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", "effort": "high"}}}}
 Each agent is a JSON file DIR/<agent>.json; only its "model" and "effort" keys are changed. Deterministic, no network.
+apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1.
 """
 import argparse, json, re, sys
 from pathlib import Path
@@ -20,9 +21,14 @@ def main():
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
     try:
-        profiles = json.loads(Path(a.profiles).read_text(encoding="utf-8"))["profiles"]
+        data = json.loads(Path(a.profiles).read_text(encoding="utf-8"))
     except OSError as exc:
         sys.exit(f"cannot read profiles file: {exc}")
+    except ValueError:
+        data = None
+    profiles = data.get("profiles") if isinstance(data, dict) else None
+    if not isinstance(profiles, dict):
+        sys.exit(f'invalid profiles file {a.profiles}: profiles file must contain a "profiles" object')
     for name, prof in profiles.items():
         if not isinstance(prof, dict):
             sys.exit(f"invalid profiles file: {name} must be an object")
@@ -44,21 +50,27 @@ def main():
         return 1 if bad else 0
     if a.name not in profiles:
         sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
-    changed = 0
+    changes, bad = [], 0
     for agent, want in profiles[a.name].items():
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", agent) or ".." in agent:
             print(f"skip (invalid agent name): {agent!r}"); continue
         f = d / f"{agent}.json"
         if not f.exists():
             print(f"skip (no file): {agent}"); continue
-        cur = json.loads(f.read_text(encoding="utf-8"))
+        try:
+            cur = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            print(f"{agent}: invalid JSON ({exc})", file=sys.stderr); bad += 1; continue
         new = {**cur, **want}
         if new != cur:
-            changed += 1
-            print(f"{'would change' if a.dry else 'changed'}: {agent}")
-            if not a.dry:
-                f.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{changed} agent(s) {'would change' if a.dry else 'updated'}")
+            changes.append((agent, f, new))
+    if bad:
+        sys.exit("nothing was changed: fix the invalid agent file(s) first")
+    for agent, f, new in changes:
+        print(f"{'would change' if a.dry else 'changed'}: {agent}")
+        if not a.dry:
+            f.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{len(changes)} agent(s) {'would change' if a.dry else 'updated'}")
     return 0
 
 if __name__ == "__main__":
