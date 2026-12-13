@@ -88,6 +88,12 @@ class MemGate(unittest.TestCase):
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
 
+    def test_invalid_override_fails_cleanly(self):
+        for env in ({"MEM_GATE_FREE_PCT": "lots"}, {"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "x"}):
+            r = run("mem-gate", env=env)
+            self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("must be a number", r.stderr)
+
 class ProfileSwitch(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()); (self.d / "agents").mkdir()
