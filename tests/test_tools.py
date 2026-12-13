@@ -119,5 +119,13 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
 
+    def test_non_object_profile_entry_is_rejected(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": "new/x"}}}))
+        for args in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("stable.builder must be an object", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
 if __name__ == "__main__":
     unittest.main()

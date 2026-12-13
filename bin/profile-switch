@@ -23,6 +23,12 @@ def main():
         profiles = json.loads(Path(a.profiles).read_text())["profiles"]
     except OSError as exc:
         sys.exit(f"cannot read profiles file: {exc}")
+    for name, prof in profiles.items():
+        if not isinstance(prof, dict):
+            sys.exit(f"invalid profiles file: {name} must be an object")
+        for agent, want in prof.items():
+            if not isinstance(want, dict):
+                sys.exit(f"invalid profiles file: {name}.{agent} must be an object")
     d = Path(a.agents_dir)
     if not d.is_dir():
         sys.exit(f"agents dir not found: {d}")
