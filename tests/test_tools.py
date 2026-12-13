@@ -78,6 +78,11 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_unwritable_log_fails_cleanly(self):
+        r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
+        self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("cannot open log file", r.stderr)
+
 class MemGate(unittest.TestCase):
     def test_ok(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "40", "MEM_GATE_SWAP_MB": "10"}).returncode, 0)
