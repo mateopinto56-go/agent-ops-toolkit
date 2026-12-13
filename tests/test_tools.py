@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -59,6 +59,30 @@ class BoundedRun(unittest.TestCase):
             self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
             self.assertEqual(log.read_bytes(), b"")
 
+    def test_signal_death_reports_128_plus_signal(self):
+        r = run("bounded-run", "--", "sh", "-c", "kill -TERM $$")
+        self.assertEqual(r.returncode, 143); self.assertIn("exit=143", r.stdout)
+
+    def test_sigterm_kills_child_group_and_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "pid"
+            p = subprocess.Popen([sys.executable, str(BIN / "bounded-run"), "--", "sh", "-c", f"echo $$ > {pidfile}; exec sleep 30"], stdout=subprocess.PIPE, text=True)
+            for _ in range(100):
+                if pidfile.exists() and pidfile.read_text().strip(): break
+                time.sleep(0.05)
+            child = int(pidfile.read_text())
+            p.send_signal(signal.SIGTERM)
+            out, _ = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, 143); self.assertIn("exit=143", out)
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child, 0)
+
+    def test_unwritable_log_fails_cleanly(self):
+        r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
+        self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("cannot open log file", r.stderr)
+
 class MemGate(unittest.TestCase):
     def test_ok(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "40", "MEM_GATE_SWAP_MB": "10"}).returncode, 0)
@@ -68,6 +92,12 @@ class MemGate(unittest.TestCase):
 
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
+
+    def test_invalid_override_fails_cleanly(self):
+        for env in ({"MEM_GATE_FREE_PCT": "lots"}, {"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "x"}):
+            r = run("mem-gate", env=env)
+            self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("must be a number", r.stderr)
 
 class ProfileSwitch(unittest.TestCase):
     def setUp(self):
