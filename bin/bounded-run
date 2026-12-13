@@ -4,10 +4,17 @@
   bounded-run [--timeout SECONDS] [--tail BYTES] [--log FILE] -- COMMAND [ARGS...]
 
 Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
-(128+N if it died from signal N), 127 if the command is missing or permission is denied, or 124 on timeout (the whole process group is killed).
+(128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
+and killed the command's process group), 127 if the command is missing or permission is denied, or 124 on timeout (the whole process group is killed).
 Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, signal, subprocess, sys, tempfile
+
+class Stopped(Exception):
+    pass
+
+def stop(signum, _frame):
+    raise Stopped(signum)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -33,12 +40,16 @@ def main():
             print(f"bounded-run: {exc}", file=sys.stderr)
             code = 127
         else:
+            for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                signal.signal(s, stop)
             try:
                 code = p.wait(timeout=a.timeout)
                 if code < 0:
                     code = 128 - code
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
+            except Stopped as exc:
+                os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 128 + exc.args[0]
     with open(log, "rb") as fh:
         data = fh.read()
     if len(data) > a.tail:

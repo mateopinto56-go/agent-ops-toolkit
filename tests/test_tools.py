@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -62,6 +62,21 @@ class BoundedRun(unittest.TestCase):
     def test_signal_death_reports_128_plus_signal(self):
         r = run("bounded-run", "--", "sh", "-c", "kill -TERM $$")
         self.assertEqual(r.returncode, 143); self.assertIn("exit=143", r.stdout)
+
+    def test_sigterm_kills_child_group_and_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "pid"
+            p = subprocess.Popen([sys.executable, str(BIN / "bounded-run"), "--", "sh", "-c", f"echo $$ > {pidfile}; exec sleep 30"], stdout=subprocess.PIPE, text=True)
+            for _ in range(100):
+                if pidfile.exists() and pidfile.read_text().strip(): break
+                time.sleep(0.05)
+            child = int(pidfile.read_text())
+            p.send_signal(signal.SIGTERM)
+            out, _ = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, 143); self.assertIn("exit=143", out)
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child, 0)
 
 class MemGate(unittest.TestCase):
     def test_ok(self):
