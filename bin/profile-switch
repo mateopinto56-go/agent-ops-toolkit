@@ -27,11 +27,15 @@ def main():
     if not d.is_dir():
         sys.exit(f"agents dir not found: {d}")
     if a.cmd == "status":
+        bad = 0
         for agent_file in sorted(d.glob("*.json")):
-            cur = json.loads(agent_file.read_text())
+            try:
+                cur = json.loads(agent_file.read_text())
+            except ValueError as exc:
+                print(f"{agent_file.stem}: invalid JSON ({exc})"); bad += 1; continue
             match = [n for n, p in profiles.items() if agent_file.stem in p and all(cur.get(k) == v for k, v in p[agent_file.stem].items())]
             print(f"{agent_file.stem}: model={cur.get('model')} effort={cur.get('effort')} matches={','.join(match) or '-'}")
-        return 0
+        return 1 if bad else 0
     if a.name not in profiles:
         sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
     changed = 0

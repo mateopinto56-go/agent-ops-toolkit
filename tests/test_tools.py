@@ -113,5 +113,11 @@ class ProfileSwitch(unittest.TestCase):
             r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "typo")
             self.assertEqual(r.returncode, 1); self.assertIn("agents dir not found", r.stderr)
 
+    def test_status_reports_invalid_agent_json_and_continues(self):
+        (self.d / "agents" / "aaa.json").write_text("{not json")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
+
 if __name__ == "__main__":
     unittest.main()
