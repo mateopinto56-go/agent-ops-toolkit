@@ -103,5 +103,10 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 2); self.assertIn("apply needs a profile NAME", r.stderr)
         self.assertNotIn("unknown profile", r.stderr)
 
+    def test_missing_profiles_file_fails_cleanly(self):
+        r = run("profile-switch", "status", "--profiles", self.d / "nope.json", "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("cannot read profiles file", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()

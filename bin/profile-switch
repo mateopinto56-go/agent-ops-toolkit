@@ -19,7 +19,10 @@ def main():
     a = ap.parse_args()
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
-    profiles = json.loads(Path(a.profiles).read_text())["profiles"]
+    try:
+        profiles = json.loads(Path(a.profiles).read_text())["profiles"]
+    except OSError as exc:
+        sys.exit(f"cannot read profiles file: {exc}")
     d = Path(a.agents_dir)
     if a.cmd == "status":
         for agent_file in sorted(d.glob("*.json")):
