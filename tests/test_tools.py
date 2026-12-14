@@ -179,5 +179,11 @@ class ProfileSwitch(unittest.TestCase):
         self.assertIn("broken: invalid JSON", r.stderr); self.assertIn("nothing was changed", r.stderr)
         self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
 
+    def test_missing_agents_dir_fails(self):
+        for cmd in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *cmd, "--profiles", self.prof, "--agents-dir", self.d / "typo")
+            self.assertNotEqual(r.returncode, 0, cmd)
+            self.assertIn("agents dir not found", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()
