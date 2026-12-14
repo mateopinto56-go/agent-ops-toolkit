@@ -2,8 +2,6 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "agent-ops-toolkit"
-abstract: >-
-  Three small, dependency-free utilities for running automated workers safely.
 authors:
   - family-names: "Pinto"
     given-names: "Mateo"
