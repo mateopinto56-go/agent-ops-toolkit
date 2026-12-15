@@ -7,9 +7,15 @@ Use it before launching parallel jobs:  mem-gate && start-heavy-job
 """
 import argparse, os, re, subprocess, sys
 
+def env_number(name, default=None):
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        sys.exit(f"mem-gate: {name} must be a number, got {os.environ[name]!r}")
+
 def read_metrics():
     if "MEM_GATE_FREE_PCT" in os.environ:
-        return float(os.environ["MEM_GATE_FREE_PCT"]), float(os.environ.get("MEM_GATE_SWAP_MB", 0))
+        return env_number("MEM_GATE_FREE_PCT"), env_number("MEM_GATE_SWAP_MB", 0)
     if sys.platform == "darwin":
         vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
         page = int(re.search(r"page size of (\d+)", vm).group(1))

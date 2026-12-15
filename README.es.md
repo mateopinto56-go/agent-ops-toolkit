@@ -8,7 +8,7 @@ Tres utilidades pequeñas y sin dependencias para ejecutar procesos automáticos
 | --- | --- |
 | `bin/bounded-run` | Ejecuta un comando con límite de tiempo (mata el grupo de procesos, exit 124) y una cola de salida acotada; la salida completa queda en un archivo de registro. |
 | `bin/mem-gate` | Sale con 0 solo si la memoria libre y el swap permiten trabajo pesado (macOS y Linux). Úsalo como `mem-gate && start-job`. |
-| `bin/profile-switch` | Aplica un perfil con nombre (modelo y esfuerzo por agente) a una carpeta de archivos JSON de agentes, con vista previa `--dry`. |
+| `bin/profile-switch` | Aplica un perfil con nombre (modelo y esfuerzo por agente) a una carpeta de archivos JSON de agentes, con vista previa `--dry`. Si algún archivo de agente no es JSON válido, no escribe nada. |
 
 ## Instalación
 
@@ -18,6 +18,16 @@ export PATH="$PWD/bin:$PATH"
 ```
 
 Python 3.8+. Solo biblioteca estándar.
+
+## Lo instalamos por ti
+
+¿Prefieres no montarlo tú? Lo hacemos por ti:
+
+- ponemos `bounded-run` y `mem-gate` delante de tus agentes, trabajos de CI o tareas programadas;
+- ajustamos tiempos límite, líneas de log que se muestran, umbrales de memoria y perfiles de `profile-switch` a tus máquinas;
+- lo dejamos probado, documentado y entregado a tu equipo.
+
+Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: [Lo instalamos por ti](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit).
 
 ## Ejemplo
 

@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -17,9 +17,71 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
+    def test_tail_zero_prints_no_output(self):
+        r = run("bounded-run", "--tail", "0", "--", "sh", "-c", "echo hello")
+        self.assertNotIn("hello", r.stdout); self.assertIn("exit=0", r.stdout)
+
+    def test_output_under_tail_is_printed_in_full(self):
+        r = run("bounded-run", "--tail", "10", "--", "sh", "-c", "echo hello")
+        self.assertIn("hello", r.stdout); self.assertNotIn("omitted", r.stdout)
+
+    def test_negative_tail_is_rejected(self):
+        r = run("bounded-run", "--tail", "-1", "--", "sh", "-c", "echo hello")
+        self.assertEqual(r.returncode, 2)
+
     def test_timeout_returns_124(self):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
+
+    def test_missing_command_returns_127_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = Path(tmp) / "missing-command"
+            log = Path(tmp) / "missing.log"
+            r = run("bounded-run", "--log", log, "--", command)
+            self.assertEqual(r.returncode, 127)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(len(r.stderr.splitlines()), 1)
+            self.assertIn(str(command), r.stderr)
+            self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
+            self.assertEqual(log.read_bytes(), b"")
+
+    def test_nonexecutable_command_returns_127_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = Path(tmp) / "nonexecutable-command"
+            command.write_text("#!/bin/sh\nexit 0\n")
+            command.chmod(0o644)
+            log = Path(tmp) / "permission.log"
+            r = run("bounded-run", "--log", log, "--", command)
+            self.assertEqual(r.returncode, 127)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(len(r.stderr.splitlines()), 1)
+            self.assertIn(str(command), r.stderr)
+            self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
+            self.assertEqual(log.read_bytes(), b"")
+
+    def test_signal_death_reports_128_plus_signal(self):
+        r = run("bounded-run", "--", "sh", "-c", "kill -TERM $$")
+        self.assertEqual(r.returncode, 143); self.assertIn("exit=143", r.stdout)
+
+    def test_sigterm_kills_child_group_and_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "pid"
+            p = subprocess.Popen([sys.executable, str(BIN / "bounded-run"), "--", "sh", "-c", f"echo $$ > {pidfile}; exec sleep 30"], stdout=subprocess.PIPE, text=True)
+            for _ in range(100):
+                if pidfile.exists() and pidfile.read_text().strip(): break
+                time.sleep(0.05)
+            child = int(pidfile.read_text())
+            p.send_signal(signal.SIGTERM)
+            out, _ = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, 143); self.assertIn("exit=143", out)
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child, 0)
+
+    def test_unwritable_log_fails_cleanly(self):
+        r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
+        self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("cannot open log file", r.stderr)
 
 class MemGate(unittest.TestCase):
     def test_ok(self):
@@ -30,6 +92,12 @@ class MemGate(unittest.TestCase):
 
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
+
+    def test_invalid_override_fails_cleanly(self):
+        for env in ({"MEM_GATE_FREE_PCT": "lots"}, {"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "x"}):
+            r = run("mem-gate", env=env)
+            self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("must be a number", r.stderr)
 
 class ProfileSwitch(unittest.TestCase):
     def setUp(self):
@@ -56,14 +124,77 @@ class ProfileSwitch(unittest.TestCase):
         self.assertIn("invalid agent name", r.stdout)
         self.assertEqual(json.loads(outside.read_text())["model"], "keep")
 
-    def test_status_survives_invalid_agent_file(self):
-        (self.d / "agents" / "broken.json").write_text("{bad")
-        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
-        self.assertEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr)
-        self.assertIn("broken: invalid agent JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
-
     def test_unknown_profile_fails(self):
-        self.assertNotEqual(run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents").returncode, 0)
+        r = run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("unknown profile: nope (available: stable)", r.stderr)
+
+    def test_apply_without_name_fails(self):
+        r = run("profile-switch", "apply", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 2); self.assertIn("apply needs a profile NAME", r.stderr)
+        self.assertNotIn("unknown profile", r.stderr)
+
+    def test_missing_profiles_file_fails_cleanly(self):
+        r = run("profile-switch", "status", "--profiles", self.d / "nope.json", "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("cannot read profiles file", r.stderr)
+
+    def test_malformed_profiles_file_fails_cleanly(self):
+        for text in ("{}", "{bad", '{"profiles": []}'):
+            self.prof.write_text(text)
+            r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual(r.returncode, 1, text); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn('profiles file must contain a "profiles" object', r.stderr)
+
+    def test_missing_agents_dir_fails_for_status_and_apply(self):
+        for args in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "typo")
+            self.assertEqual(r.returncode, 1); self.assertIn("agents dir not found", r.stderr)
+
+    def test_status_reports_invalid_agent_json_and_continues(self):
+        (self.d / "agents" / "aaa.json").write_text("{not json")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
+
+    def test_non_object_profile_entry_is_rejected(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": "new/x"}}}))
+        for args in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("stable.builder must be an object", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
+    def test_apply_keeps_non_ascii_text_readable(self):
+        f = self.d / "agents" / "builder.json"
+        f.write_text(json.dumps({"model": "old", "prompt": "revisá el código"}, ensure_ascii=False), encoding="utf-8")
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents", env={"PYTHONIOENCODING": "ascii", "LC_ALL": "C"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
+
+    def test_apply_writes_nothing_when_an_agent_file_is_invalid(self):
+        (self.d / "agents" / "broken.json").write_text("{bad")
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "broken": {"model": "new/x"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("broken: invalid JSON", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
+    def test_agent_file_that_is_not_an_object_is_reported(self):
+        (self.d / "agents" / "listy.json").write_text("[1, 2]")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("listy: invalid JSON (not a JSON object)", r.stdout); self.assertIn("builder: model=old", r.stdout)
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "listy": {"model": "new/x"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("listy: invalid JSON (not a JSON object)", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
+    def test_missing_agents_dir_fails(self):
+        for cmd in (["status"], ["apply", "stable"]):
+            r = run("profile-switch", *cmd, "--profiles", self.prof, "--agents-dir", self.d / "typo")
+            self.assertNotEqual(r.returncode, 0, cmd)
+            self.assertIn("agents dir not found", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()
