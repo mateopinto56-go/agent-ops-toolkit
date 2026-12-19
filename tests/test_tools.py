@@ -179,6 +179,17 @@ class ProfileSwitch(unittest.TestCase):
         self.assertIn("broken: invalid JSON", r.stderr); self.assertIn("nothing was changed", r.stderr)
         self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
 
+    def test_agent_file_that_is_not_an_object_is_reported(self):
+        (self.d / "agents" / "listy.json").write_text("[1, 2]")
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("listy: invalid JSON (not a JSON object)", r.stdout); self.assertIn("builder: model=old", r.stdout)
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "listy": {"model": "new/x"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("listy: invalid JSON (not a JSON object)", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
     def test_missing_agents_dir_fails(self):
         for cmd in (["status"], ["apply", "stable"]):
             r = run("profile-switch", *cmd, "--profiles", self.prof, "--agents-dir", self.d / "typo")
