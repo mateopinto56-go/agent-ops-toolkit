@@ -2,7 +2,7 @@
 
 English | [Español](#español)
 
-Every repository here is free and MIT-licensed. If you would rather not set it up yourself, we can do it for you:
+See each repository for its licensing terms. If you would rather not set it up yourself, we can do it for you:
 
 - install and configure the tool in your project, CI or server;
 - adapt it to your team's workflow;
@@ -12,7 +12,7 @@ Every repository here is free and MIT-licensed. If you would rather not set it u
 
 ## Español
 
-Todos los repositorios son gratis y con licencia MIT. Si prefieres no montarlo tú, lo hacemos por ti:
+Consulta las condiciones de licencia de cada repositorio. Si prefieres no montarlo tú, lo hacemos por ti:
 
 - instalamos y configuramos la herramienta en tu proyecto, CI o servidor;
 - la adaptamos a cómo trabaja tu equipo o negocio;
