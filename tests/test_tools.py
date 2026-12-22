@@ -78,6 +78,16 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_timeout_kills_processes_started_by_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "pid"
+            r = run("bounded-run", "--timeout", "2", "--", "sh", "-c", f"sleep 30 & echo $! > {pidfile}; wait")
+            self.assertEqual(r.returncode, 124)
+            grandchild = int(pidfile.read_text())
+            with self.assertRaises(ProcessLookupError):
+                for _ in range(100):
+                    os.kill(grandchild, 0); time.sleep(0.05)
+
     def test_unrunnable_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
@@ -97,6 +107,11 @@ class MemGate(unittest.TestCase):
 
     def test_low_free_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "5"}).returncode, 1)
+
+    def test_min_free_pct_sets_the_threshold(self):
+        for minimum, code in (("40", 0), ("41", 1)):
+            r = run("mem-gate", "--min-free-pct", minimum, env={"MEM_GATE_FREE_PCT": "40", "MEM_GATE_SWAP_MB": "0"})
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
 
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)

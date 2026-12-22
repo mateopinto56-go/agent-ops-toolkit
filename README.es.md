@@ -13,7 +13,7 @@ Tres utilidades pequeñas y sin dependencias para ejecutar procesos automáticos
 ## Instalación
 
 ```sh
-git clone <este repositorio> && cd agent-ops-toolkit && chmod +x bin/*
+git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-ops-toolkit && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -24,7 +24,7 @@ Python 3.8+. Solo biblioteca estándar.
 ¿Prefieres no montarlo tú? Lo hacemos por ti:
 
 - ponemos `bounded-run` y `mem-gate` delante de tus agentes, trabajos de CI o tareas programadas;
-- ajustamos tiempos límite, líneas de log que se muestran, umbrales de memoria y perfiles de `profile-switch` a tus máquinas;
+- ajustamos tiempos límite, el tamaño del final del log que se muestra, umbrales de memoria y perfiles de `profile-switch` a tus máquinas;
 - lo dejamos probado, documentado y entregado a tu equipo.
 
 Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: [Lo instalamos por ti](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit).
