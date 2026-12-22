@@ -4,7 +4,7 @@ Thanks for your interest in improving agent-ops-toolkit. Small, focused changes 
 
 ## Requirements
 
-- Python 3.10 or newer (CI uses 3.12)
+- Python 3.8 or newer (CI uses 3.12)
 - Bash
 
 ## Setup

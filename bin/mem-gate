@@ -14,8 +14,12 @@ def env_number(name, default=None):
         sys.exit(f"mem-gate: {name} must be a number, got {os.environ[name]!r}")
 
 def read_metrics():
-    if "MEM_GATE_FREE_PCT" in os.environ:
+    if "MEM_GATE_FREE_PCT" in os.environ:  # swap defaults to 0 here, so no system reading is needed
         return env_number("MEM_GATE_FREE_PCT"), env_number("MEM_GATE_SWAP_MB", 0)
+    free, swap = system_metrics()
+    return free, env_number("MEM_GATE_SWAP_MB", swap)
+
+def system_metrics():
     if sys.platform == "darwin":
         vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
         page = int(re.search(r"page size of (\d+)", vm).group(1))

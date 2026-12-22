@@ -78,6 +78,14 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_unrunnable_command_returns_127_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
+            for command in (script, script / "below-a-file"):
+                r = run("bounded-run", "--log", Path(tmp) / "o.log", "--", command)
+                self.assertEqual(r.returncode, 127, r.stderr)
+                self.assertNotIn("Traceback", r.stderr); self.assertIn("exit=127", r.stdout)
+
     def test_unwritable_log_fails_cleanly(self):
         r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
         self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr)
@@ -92,6 +100,12 @@ class MemGate(unittest.TestCase):
 
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
+
+    def test_swap_override_works_on_its_own(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MEM_GATE_")}
+        r = subprocess.run([sys.executable, str(BIN / "mem-gate"), "--min-free-pct", "0", "--max-swap-mb", "100"],
+                           capture_output=True, text=True, env={**env, "MEM_GATE_SWAP_MB": "987654"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("swap=987654MB", r.stdout)
 
     def test_invalid_override_fails_cleanly(self):
         for env in ({"MEM_GATE_FREE_PCT": "lots"}, {"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "x"}):
@@ -116,6 +130,13 @@ class ProfileSwitch(unittest.TestCase):
         cur = json.loads((self.d / "agents" / "builder.json").read_text())
         self.assertEqual((cur["model"], cur["effort"], cur["prompt"]), ("new/x", "high", "keep me"))
         self.assertIn("matches=stable", run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents").stdout)
+
+    def test_profile_cannot_set_keys_other_than_model_and_effort(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x", "prompt": "replaced"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("stable.builder may only set model and effort", r.stderr)
+        cur = json.loads((self.d / "agents" / "builder.json").read_text())
+        self.assertEqual((cur["model"], cur["prompt"]), ("old", "keep me"))
 
     def test_agent_name_cannot_escape_directory(self):
         outside = self.d / "outside.json"; outside.write_text(json.dumps({"model": "keep"}))
@@ -155,6 +176,17 @@ class ProfileSwitch(unittest.TestCase):
         r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
+
+    def test_unreadable_agent_file_is_reported_without_traceback(self):
+        (self.d / "agents" / "folder.json").mkdir()
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "folder": {"model": "new/x"}}}}))
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("folder: cannot read", r.stdout); self.assertIn("builder: model=old", r.stdout)
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("folder: cannot read", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
 
     def test_non_object_profile_entry_is_rejected(self):
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": "new/x"}}}))

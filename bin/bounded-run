@@ -5,7 +5,7 @@
 
 Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
 (128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
-and killed the command's process group), 127 if the command is missing or permission is denied, or 124 on timeout (the whole process group is killed).
+and killed the command's process group), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed).
 Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, signal, subprocess, sys, tempfile
@@ -40,7 +40,7 @@ def main():
     with fh:
         try:
             p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
-        except (FileNotFoundError, PermissionError) as exc:
+        except OSError as exc:
             print(f"bounded-run: {exc}", file=sys.stderr)
             code = 127
         else:

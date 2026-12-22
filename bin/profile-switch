@@ -35,6 +35,9 @@ def main():
         for agent, want in prof.items():
             if not isinstance(want, dict):
                 sys.exit(f"invalid profiles file: {name}.{agent} must be an object")
+            extra = sorted(set(want) - {"model", "effort"})
+            if extra:
+                sys.exit(f"invalid profiles file: {name}.{agent} may only set model and effort, not {', '.join(extra)}")
     d = Path(a.agents_dir)
     if not d.is_dir():
         sys.exit(f"agents dir not found: {d}")
@@ -45,6 +48,8 @@ def main():
                 cur = json.loads(agent_file.read_text(encoding="utf-8"))
                 if not isinstance(cur, dict):
                     raise ValueError("not a JSON object")
+            except OSError as exc:
+                print(f"{agent_file.stem}: cannot read ({exc.strerror})"); bad += 1; continue
             except ValueError as exc:
                 print(f"{agent_file.stem}: invalid JSON ({exc})"); bad += 1; continue
             match = [n for n, p in profiles.items() if agent_file.stem in p and all(cur.get(k) == v for k, v in p[agent_file.stem].items())]
@@ -63,6 +68,8 @@ def main():
             cur = json.loads(f.read_text(encoding="utf-8"))
             if not isinstance(cur, dict):
                 raise ValueError("not a JSON object")
+        except OSError as exc:
+            print(f"{agent}: cannot read ({exc.strerror})", file=sys.stderr); bad += 1; continue
         except ValueError as exc:
             print(f"{agent}: invalid JSON ({exc})", file=sys.stderr); bad += 1; continue
         new = {**cur, **want}
