@@ -8,7 +8,7 @@ They are not a sandbox: a command started with `bounded-run` keeps all your user
 
 | Tool | What it does |
 | --- | --- |
-| `bin/bounded-run` | Run a command with a timeout (kills the process group, exit 124) and a capped console tail; the full output is kept in a log file. |
+| `bin/bounded-run` | Run a command with a timeout (`--timeout`, 600 seconds by default; kills the process group, exit 124) and a capped console tail; the full output is kept in a log file. |
 | `bin/mem-gate` | Exit 0 only if free memory and swap allow heavy work (macOS and Linux). Use as `mem-gate && start-job`. |
 | `bin/profile-switch` | Apply a named profile (model and effort per agent) to a folder of agent JSON files, with `--dry` preview. If any target agent file is invalid JSON, nothing is written. |
 

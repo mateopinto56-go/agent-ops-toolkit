@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """bounded-run: run a command with a time limit and a capped console output; the full output goes to a log file.
 
-  bounded-run [--timeout SECONDS] [--tail BYTES] [--log FILE] -- COMMAND [ARGS...]
+  bounded-run [--timeout 600] [--tail 4000] [--log FILE] -- COMMAND [ARGS...]
 
-Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
+--timeout is in seconds (inf: no limit). Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
 (128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
 and killed the command's process group), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed).
 Truncated console output proves nothing: check the exit code.

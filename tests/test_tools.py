@@ -47,6 +47,10 @@ class BoundedRun(unittest.TestCase):
                 r = run("bounded-run", "--timeout", value, "--", "sh", "-c", "sleep 0.2; exit 3")
                 self.assertEqual(r.returncode, 3, r.stderr)
 
+    def test_help_says_the_default_limits(self):
+        out = run("bounded-run", "--help").stdout
+        self.assertIn("--timeout 600", out); self.assertIn("--tail 4000", out)
+
     def test_missing_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = Path(tmp) / "missing-command"
