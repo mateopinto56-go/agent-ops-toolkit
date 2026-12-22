@@ -78,6 +78,14 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_unrunnable_command_returns_127_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
+            for command in (script, script / "below-a-file"):
+                r = run("bounded-run", "--log", Path(tmp) / "o.log", "--", command)
+                self.assertEqual(r.returncode, 127, r.stderr)
+                self.assertNotIn("Traceback", r.stderr); self.assertIn("exit=127", r.stdout)
+
     def test_unwritable_log_fails_cleanly(self):
         r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
         self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr)
