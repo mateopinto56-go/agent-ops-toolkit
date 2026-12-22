@@ -2,7 +2,8 @@
 """mem-gate: exit 0 when the machine has room for heavy work, 1 under memory pressure.
 
   mem-gate [--min-free-pct 15] [--max-swap-mb 2048]
-Reads macOS (vm_stat, sysctl) or Linux (/proc/meminfo). For tests, MEM_GATE_FREE_PCT and MEM_GATE_SWAP_MB override readings.
+Reads macOS (vm_stat, sysctl) or Linux (/proc/meminfo). For tests, MEM_GATE_FREE_PCT and MEM_GATE_SWAP_MB override readings;
+with only MEM_GATE_FREE_PCT set, swap counts as 0.
 Use it before launching parallel jobs:  mem-gate && start-heavy-job
 """
 import argparse, os, re, subprocess, sys
