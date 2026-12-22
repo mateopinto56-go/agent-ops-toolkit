@@ -177,6 +177,17 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
 
+    def test_unreadable_agent_file_is_reported_without_traceback(self):
+        (self.d / "agents" / "folder.json").mkdir()
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "folder": {"model": "new/x"}}}}))
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("folder: cannot read", r.stdout); self.assertIn("builder: model=old", r.stdout)
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("folder: cannot read", r.stderr); self.assertIn("nothing was changed", r.stderr)
+        self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
     def test_non_object_profile_entry_is_rejected(self):
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": "new/x"}}}))
         for args in (["status"], ["apply", "stable"]):
