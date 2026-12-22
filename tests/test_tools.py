@@ -33,6 +33,20 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
 
+    def test_bad_timeout_is_a_usage_error_and_nothing_runs(self):
+        marker = Path(tempfile.mkdtemp()) / "ran"
+        for bad in ("nan", "-1"):
+            with self.subTest(bad):
+                r = run("bounded-run", f"--timeout={bad}", "--", "sh", "-c", "touch \"$1\"; exec sleep 1.3147", "sh", marker)
+                self.assertEqual(r.returncode, 2, r.stderr); self.assertIn("--timeout", r.stderr)
+                self.assertNotIn("Traceback", r.stderr); self.assertFalse(marker.exists())
+
+    def test_infinite_or_huge_timeout_means_no_limit_in_practice(self):
+        for value in ("inf", "1e300", "1e9"):
+            with self.subTest(value):
+                r = run("bounded-run", "--timeout", value, "--", "sh", "-c", "sleep 0.2; exit 3")
+                self.assertEqual(r.returncode, 3, r.stderr)
+
     def test_missing_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = Path(tmp) / "missing-command"
