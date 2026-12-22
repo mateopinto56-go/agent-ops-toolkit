@@ -10,7 +10,7 @@ No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permiso
 | --- | --- |
 | `bin/bounded-run` | Ejecuta un comando con límite de tiempo (mata el grupo de procesos, exit 124) y una cola de salida acotada; la salida completa queda en un archivo de registro. |
 | `bin/mem-gate` | Sale con 0 solo si la memoria libre y el swap permiten trabajo pesado (macOS y Linux). Úsalo como `mem-gate && start-job`. |
-| `bin/profile-switch` | Aplica un perfil con nombre (modelo y esfuerzo por agente) a una carpeta de archivos JSON de agentes, con vista previa `--dry`. Si algún archivo de agente no es JSON válido, no escribe nada. |
+| `bin/profile-switch` | Aplica un perfil con nombre (modelo y esfuerzo por agente) a una carpeta de archivos JSON de agentes, con vista previa `--dry`. Si el archivo de alguno de los agentes del perfil no es JSON válido, no escribe nada. |
 
 ## Instalación
 
