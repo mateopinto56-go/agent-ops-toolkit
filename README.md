@@ -13,7 +13,7 @@ Three small, dependency-free utilities for running automated workers safely.
 ## Install
 
 ```sh
-git clone <this repo> && cd agent-ops-toolkit && chmod +x bin/*
+git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-ops-toolkit && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 

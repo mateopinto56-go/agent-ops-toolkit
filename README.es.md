@@ -13,7 +13,7 @@ Tres utilidades pequeñas y sin dependencias para ejecutar procesos automáticos
 ## Instalación
 
 ```sh
-git clone <este repositorio> && cd agent-ops-toolkit && chmod +x bin/*
+git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-ops-toolkit && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
