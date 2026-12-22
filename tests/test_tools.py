@@ -248,6 +248,54 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
 
+    def apply(self, **kw):
+        return subprocess.run([sys.executable, str(BIN / "profile-switch"), "apply", "stable", "--profiles", str(self.prof), "--agents-dir", str(self.d / "agents")], capture_output=True, text=True, **kw)
+
+    def test_apply_keeps_half_an_escaped_emoji(self):
+        f = self.d / "agents" / "builder.json"
+        f.write_text('{"model": "old", "prompt": "go \\ud83d"}')
+        r = self.apply()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(f.read_text()), {"model": "new/x", "prompt": "go \ud83d", "effort": "high"})
+
+    @unittest.skipIf(os.name == "nt", "needs a file size limit")
+    def test_a_failed_write_leaves_the_agent_file_as_it_was(self):
+        import resource
+        f = self.d / "agents" / "builder.json"
+        before = json.dumps({"model": "old", "prompt": "keep me " * 1000}); f.write_text(before)
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                if linked:
+                    os.link(f, self.d / "other.json")
+                r = self.apply(preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (len(before), len(before))))
+                self.assertEqual(f.read_text(), before, "the agent file was cut short")
+                self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr); self.assertIn("builder: cannot write", r.stderr)
+                self.assertEqual([p.name for p in (self.d / "agents").iterdir()], ["builder.json"])
+
+    @unittest.skipIf(os.name == "nt", "needs POSIX links and permissions")
+    def test_apply_keeps_permissions_and_links(self):
+        f = self.d / "agents" / "builder.json"; real = self.d / "real.json"; other = self.d / "other.json"
+        f.rename(real); f.symlink_to(real); real.chmod(0o640)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertTrue(f.is_symlink()); self.assertEqual(real.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(json.loads(real.read_text())["model"], "new/x")
+        real.write_text('{"model": "old"}'); os.link(real, other)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual(json.loads(other.read_text())["model"], "new/x")
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs a user that file permissions stop")
+    def test_apply_follows_the_permissions_of_the_file(self):
+        f = self.d / "agents" / "builder.json"; before = f.read_text()
+        f.chmod(0o444)
+        r = self.apply()
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr); self.assertEqual(f.read_text(), before)
+        f.chmod(0o644); f.parent.chmod(0o555)  # no new file fits in the folder, but this one can be written
+        try:
+            r = self.apply()
+        finally:
+            f.parent.chmod(0o755)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
     def test_apply_writes_nothing_when_an_agent_file_is_invalid(self):
         (self.d / "agents" / "broken.json").write_text("{bad")
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "broken": {"model": "new/x"}}}}))

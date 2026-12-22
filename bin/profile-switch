@@ -8,8 +8,35 @@ Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", 
 Each agent is a JSON file DIR/<agent>.json; only its "model" and "effort" keys are changed. Deterministic, no network.
 apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1.
 """
-import argparse, json, re, sys
+import argparse, json, os, re, shutil, sys, tempfile
 from pathlib import Path
+
+def replace_bytes(path, data):
+    """Change the file in one step, so a write that fails cannot leave it empty or cut short."""
+    path = os.path.realpath(path)
+    def write(content):
+        with open(path, "r+b") as fh:
+            fh.write(content); fh.truncate()
+    with open(path, "r+b") as fh:  # a read-only file is refused, not replaced
+        old = fh.read()
+    st, folder = os.stat(path), os.path.dirname(path)
+    if st.st_nlink > 1 or not os.access(folder, os.W_OK) or hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+        # A new file would break the hard link, not fit in the folder or change the owner: write here, and undo if it fails.
+        try:
+            write(data)
+        except BaseException:
+            write(old)
+            raise
+        return
+    fd, tmp = tempfile.mkstemp(prefix=".profile-switch-", dir=folder)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -74,13 +101,17 @@ def main():
             print(f"{agent}: invalid JSON ({exc})", file=sys.stderr); bad += 1; continue
         new = {**cur, **want}
         if new != cur:
-            changes.append((agent, f, new))
+            # half an escaped emoji (\ud83d) has no UTF-8 form: write it back as the escape it was
+            changes.append((agent, f, (json.dumps(new, indent=2, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace")))
     if bad:
         sys.exit("nothing was changed: fix the invalid agent file(s) first")
-    for agent, f, new in changes:
-        print(f"{'would change' if a.dry else 'changed'}: {agent}")
+    for agent, f, data in changes:
         if not a.dry:
-            f.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            try:
+                replace_bytes(f, data)
+            except OSError as exc:
+                sys.exit(f"{agent}: cannot write ({exc.strerror}); this file was not changed")
+        print(f"{'would change' if a.dry else 'changed'}: {agent}")
     print(f"{len(changes)} agent(s) {'would change' if a.dry else 'updated'}")
     return 0
 
