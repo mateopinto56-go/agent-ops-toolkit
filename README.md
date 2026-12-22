@@ -2,7 +2,9 @@ English | [Español](README.es.md)
 
 # agent-ops-toolkit
 
-Three small, dependency-free utilities for running automated workers safely.
+Three small command-line tools for people who run agents or other long jobs on their own machine. They stop a command that takes too long, check free memory before a heavy job starts, and change the model of many agents at once.
+
+They are not a sandbox: a command started with `bounded-run` keeps all your user's permissions.
 
 | Tool | What it does |
 | --- | --- |
@@ -30,6 +32,14 @@ Rather not set it up yourself? We can do it for you:
 Tell us what you run today and you get scope and timeline before any work starts: [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit).
 
 ## Example
+
+To try it without any file of your own:
+
+```sh
+bounded-run --timeout 2 -- sleep 10
+```
+
+It stops the command after 2 seconds and prints `exit=124` with the path of the log. With your own commands:
 
 ```sh
 bounded-run --timeout 120 --tail 2000 -- npm test

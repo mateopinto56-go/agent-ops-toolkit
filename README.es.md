@@ -2,7 +2,9 @@
 
 # agent-ops-toolkit
 
-Tres utilidades pequeñas y sin dependencias para ejecutar procesos automáticos con seguridad.
+Tres herramientas pequeñas de línea de comandos para quien ejecuta agentes u otros trabajos largos en su propia máquina. Cortan un comando que tarda demasiado, miran la memoria libre antes de empezar un trabajo pesado y cambian el modelo de muchos agentes a la vez.
+
+No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permisos de tu usuario.
 
 | Herramienta | Qué hace |
 | --- | --- |
@@ -30,6 +32,14 @@ Python 3.8+. Solo biblioteca estándar.
 Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: [Lo instalamos por ti](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit).
 
 ## Ejemplo
+
+Para probarlo sin ningún archivo tuyo:
+
+```sh
+bounded-run --timeout 2 -- sleep 10
+```
+
+Corta el comando a los 2 segundos e imprime `exit=124` con la ruta del registro. Con tus propios comandos:
 
 ```sh
 bounded-run --timeout 120 --tail 2000 -- npm test
