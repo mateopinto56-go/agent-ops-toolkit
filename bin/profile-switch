@@ -35,6 +35,9 @@ def main():
         for agent, want in prof.items():
             if not isinstance(want, dict):
                 sys.exit(f"invalid profiles file: {name}.{agent} must be an object")
+            extra = sorted(set(want) - {"model", "effort"})
+            if extra:
+                sys.exit(f"invalid profiles file: {name}.{agent} may only set model and effort, not {', '.join(extra)}")
     d = Path(a.agents_dir)
     if not d.is_dir():
         sys.exit(f"agents dir not found: {d}")

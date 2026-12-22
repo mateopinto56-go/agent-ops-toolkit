@@ -131,6 +131,13 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual((cur["model"], cur["effort"], cur["prompt"]), ("new/x", "high", "keep me"))
         self.assertIn("matches=stable", run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents").stdout)
 
+    def test_profile_cannot_set_keys_other_than_model_and_effort(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x", "prompt": "replaced"}}}}))
+        r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("stable.builder may only set model and effort", r.stderr)
+        cur = json.loads((self.d / "agents" / "builder.json").read_text())
+        self.assertEqual((cur["model"], cur["prompt"]), ("old", "keep me"))
+
     def test_agent_name_cannot_escape_directory(self):
         outside = self.d / "outside.json"; outside.write_text(json.dumps({"model": "keep"}))
         self.prof.write_text(json.dumps({"profiles": {"p": {"../outside": {"model": "hacked"}, "a/b": {"model": "x"}}}}))
