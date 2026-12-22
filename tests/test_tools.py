@@ -101,6 +101,12 @@ class MemGate(unittest.TestCase):
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
 
+    def test_swap_override_works_on_its_own(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MEM_GATE_")}
+        r = subprocess.run([sys.executable, str(BIN / "mem-gate"), "--min-free-pct", "0", "--max-swap-mb", "100"],
+                           capture_output=True, text=True, env={**env, "MEM_GATE_SWAP_MB": "987654"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("swap=987654MB", r.stdout)
+
     def test_invalid_override_fails_cleanly(self):
         for env in ({"MEM_GATE_FREE_PCT": "lots"}, {"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "x"}):
             r = run("mem-gate", env=env)
