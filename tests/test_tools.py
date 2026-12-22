@@ -96,6 +96,18 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_nohup_keeps_the_command_when_the_terminal_closes(self):
+        for prefix, code in ((["nohup"], 7), ([], 129)):
+            with self.subTest(prefix), tempfile.TemporaryDirectory() as tmp:
+                ready = Path(tmp) / "ready"
+                p = subprocess.Popen([*prefix, sys.executable, str(BIN / "bounded-run"), "--", "sh", "-c", f"touch {ready}; sleep 3; exit 7"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                while not ready.exists():
+                    self.assertIsNone(p.poll()); time.sleep(0.05)
+                time.sleep(0.5)
+                p.send_signal(signal.SIGHUP)
+                out, _ = p.communicate(timeout=60)
+                self.assertEqual(p.returncode, code); self.assertIn(f"exit={code}", out)
+
     def test_timeout_kills_processes_started_by_the_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             pidfile = Path(tmp) / "pid"

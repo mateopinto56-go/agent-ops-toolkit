@@ -5,7 +5,7 @@
 
 --timeout is in seconds (inf: no limit). Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
 (128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
-and killed the command's process group), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed).
+and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed).
 Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, signal, subprocess, sys, tempfile
@@ -51,7 +51,8 @@ def main():
             code = 127
         else:
             for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-                signal.signal(s, stop)
+                if signal.getsignal(s) != signal.SIG_IGN:  # nohup
+                    signal.signal(s, stop)
             try:
                 code = p.wait(timeout=a.timeout)
                 if code < 0:
