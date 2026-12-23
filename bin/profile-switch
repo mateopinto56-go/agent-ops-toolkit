@@ -69,7 +69,7 @@ def main():
         sys.exit(f"agents dir not found: {d}")
     if a.cmd == "status":
         bad = 0
-        for agent_file in sorted(d.glob("*.json")):
+        for agent_file in sorted(d.glob("[!.]*.json")):  # not hidden files, such as the ._a.json macOS leaves on some disks
             try:
                 cur = json.loads(agent_file.read_text(encoding="utf-8"))
                 if not isinstance(cur, dict):

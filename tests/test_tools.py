@@ -326,6 +326,11 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
 
+    def test_status_passes_over_hidden_files(self):
+        (self.d / "agents" / "._builder.json").write_bytes(b"\0\5\x16\7\0\2\0\0Mac OS X\xff")  # macOS leaves these on exFAT and network disks
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 0, r.stdout); self.assertEqual(r.stdout, "builder: model=old effort=low matches=-\n")
+
     def test_unreadable_agent_file_is_reported_without_traceback(self):
         (self.d / "agents" / "folder.json").mkdir()
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "folder": {"model": "new/x"}}}}))
