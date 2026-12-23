@@ -6,36 +6,31 @@
 
 Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", "effort": "high"}}}}
 Each agent is a JSON file DIR/<agent>.json; only its "model" and "effort" keys are changed. Deterministic, no network.
-apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1.
+apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1. If a write fails, for example
+on a full disk, it puts the old content of that file back, says which file it is and exits 1; the files written before it stay changed.
 """
-import argparse, json, os, re, shutil, sys, tempfile
+import argparse, json, re, sys
 from pathlib import Path
 
+class Damaged(Exception):
+    """The write failed and the old content could not be put back."""
+
 def replace_bytes(path, data):
-    """Change the file in one step, so a write that fails cannot leave it empty or cut short."""
-    path = os.path.realpath(path)
+    """Write in the same file, so its owner, group, permissions, access list, attributes and links stay. If that fails, put the old content back."""
     def write(content):
-        with open(path, "r+b") as fh:
+        with open(path, "r+b") as fh:  # does not empty the file first
             fh.write(content); fh.truncate()
-    with open(path, "r+b") as fh:  # a read-only file is refused, not replaced
+    with open(path, "r+b") as fh:  # a read-only file stops here
         old = fh.read()
-    st, folder = os.stat(path), os.path.dirname(path)
-    if st.st_nlink > 1 or not os.access(folder, os.W_OK) or hasattr(os, "geteuid") and st.st_uid != os.geteuid():
-        # A new file would break the hard link, not fit in the folder or change the owner: write here, and undo if it fails.
-        try:
-            write(data)
-        except BaseException:
-            write(old)
-            raise
-        return
-    fd, tmp = tempfile.mkstemp(prefix=".profile-switch-", dir=folder)
     try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        shutil.copymode(path, tmp)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
+        write(data)
+    except BaseException as exc:
+        try:
+            write(old)
+        except OSError:
+            with open(path, "rb") as fh:
+                if fh.read() != old:
+                    raise Damaged(getattr(exc, "strerror", None) or repr(exc)) from exc
         raise
 
 def main():
@@ -111,6 +106,8 @@ def main():
                 replace_bytes(f, data)
             except OSError as exc:
                 sys.exit(f"{agent}: cannot write ({exc.strerror}); this file was not changed")
+            except Damaged as exc:
+                sys.exit(f"{agent}: cannot write ({exc}) and its old content could not be put back: {f} is damaged, restore it from a copy")
         print(f"{'would change' if a.dry else 'changed'}: {agent}")
     print(f"{len(changes)} agent(s) {'would change' if a.dry else 'updated'}")
     return 0

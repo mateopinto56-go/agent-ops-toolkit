@@ -1,4 +1,5 @@
-import json, os, signal, subprocess, sys, tempfile, time, unittest
+import contextlib, errno, importlib.machinery, importlib.util, io, json, os, signal, struct, subprocess, sys, tempfile, time, unittest
+from unittest import mock
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -282,6 +283,68 @@ class ProfileSwitch(unittest.TestCase):
         real.write_text('{"model": "old"}'); os.link(real, other)
         self.assertEqual(self.apply().returncode, 0)
         self.assertEqual(json.loads(other.read_text())["model"], "new/x")
+
+    @unittest.skipIf(os.name == "nt", "needs POSIX groups")
+    def test_apply_keeps_the_group(self):
+        f = self.d / "agents" / "builder.json"; own = f.stat().st_gid
+        others = [own + 1] if os.geteuid() == 0 else [g for g in os.getgroups() if g != own]
+        if not others:
+            self.skipTest("this user has only one group")
+        os.chown(f, -1, others[0]); f.chmod(0o660)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual((f.stat().st_gid, f.stat().st_mode & 0o777), (others[0], 0o660))
+        self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
+    def test_apply_keeps_extended_attributes(self):
+        f = self.d / "agents" / "builder.json"
+        if sys.platform == "darwin":
+            subprocess.run(["/usr/bin/xattr", "-w", "user.note", "hello", str(f)], check=True)
+            read = lambda: subprocess.run(["/usr/bin/xattr", "-p", "user.note", str(f)], capture_output=True).stdout.strip()
+        elif hasattr(os, "setxattr"):
+            try:
+                os.setxattr(f, "user.note", b"hello")
+            except OSError as exc:
+                self.skipTest(f"no extended attributes here: {exc.strerror}")
+            read = lambda: os.getxattr(f, "user.note") if "user.note" in os.listxattr(f) else None
+        else:
+            self.skipTest("no extended attributes on this system")
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual(read(), b"hello"); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
+    def test_apply_keeps_the_access_control_list(self):
+        f = self.d / "agents" / "builder.json"
+        if sys.platform == "darwin":
+            subprocess.run(["/bin/chmod", "+a", "everyone allow read,write", str(f)], check=True)
+            read = lambda: subprocess.run(["/bin/ls", "-le", str(f)], capture_output=True, text=True).stdout.splitlines()[1:]
+        elif hasattr(os, "setxattr"):
+            name, nobody = "system.posix_acl_access", 0xffffffff
+            # version 2, then tag, permissions and id: owner rw, user 12345 rw, group r, mask rw, others none
+            acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *e) for e in ((1, 6, nobody), (2, 6, 12345), (4, 4, nobody), (16, 6, nobody), (32, 0, nobody)))
+            try:
+                os.setxattr(f, name, acl)
+            except OSError as exc:
+                self.skipTest(f"no access control lists here: {exc.strerror}")
+            read = lambda: os.getxattr(f, name) if name in os.listxattr(f) else None
+        else:
+            self.skipTest("no access control lists on this system")
+        before = read(); self.assertTrue(before)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual(read(), before); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
+    def test_a_file_that_cannot_be_put_back_is_reported_as_damaged(self):
+        loader = importlib.machinery.SourceFileLoader("profile_switch", str(BIN / "profile-switch"))
+        m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
+        class HalfWritten(io.FileIO):
+            def write(self, content):
+                super().write(content[:len(content) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+        broken = lambda path, mode="r": HalfWritten(path, "r+") if mode == "r+b" else open(path, mode)
+        argv = ["profile-switch", "apply", "stable", "--profiles", str(self.prof), "--agents-dir", str(self.d / "agents")]
+        with mock.patch.object(m, "open", broken, create=True), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as stop:
+                m.main()
+        self.assertIn("builder: cannot write (No space left on device)", str(stop.exception))
+        self.assertIn("could not be put back", str(stop.exception)); self.assertNotIn("not changed", str(stop.exception))
 
     @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs a user that file permissions stop")
     def test_apply_follows_the_permissions_of_the_file(self):
