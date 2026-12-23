@@ -19,7 +19,7 @@ def read_metrics():
         return env_number("MEM_GATE_FREE_PCT"), env_number("MEM_GATE_SWAP_MB", 0)
     free, swap = system_metrics()
     if swap is None and "MEM_GATE_SWAP_MB" not in os.environ:
-        sys.exit("mem-gate: cannot read swap use from sysctl vm.swapusage")
+        sys.exit("mem-gate: cannot read swap use from sysctl vm.swapusage; set MEM_GATE_SWAP_MB to go on")
     return free, env_number("MEM_GATE_SWAP_MB", swap)
 
 def system_metrics():
