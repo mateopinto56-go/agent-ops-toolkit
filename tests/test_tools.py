@@ -126,6 +126,10 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_a_signal_that_comes_while_popen_holds_its_lock_does_not_hang(self):
+        p = subprocess.run([sys.executable, str(BIN.parent / "tests" / "signal_at_lock.py"), str(BIN / "bounded-run"), "--", "sleep", "30"], stdout=subprocess.PIPE, text=True, timeout=20)
+        self.assertEqual(p.returncode, 143); self.assertIn("exit=143", p.stdout)
+
     def test_nohup_keeps_the_command_when_the_terminal_closes(self):
         for prefix, code in ((["nohup"], 7), ([], 129)):
             with self.subTest(prefix), tempfile.TemporaryDirectory() as tmp:

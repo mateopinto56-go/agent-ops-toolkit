@@ -11,19 +11,13 @@ except processes of another user, as with sudo; if none of the group can be kill
 A file named inside a longer text, or opened by the command on its own, is not seen and is emptied.
 Truncated console output proves nothing: check the exit code.
 """
-import argparse, os, shutil, signal, subprocess, sys, tempfile
+import argparse, os, shutil, signal, subprocess, sys, tempfile, time
 
 def seconds(text):
     value = float(text)
     if not value >= 0:  # nan too: every comparison with it is false, so the limit would never act
         raise argparse.ArgumentTypeError(f"must be a number of seconds, 0 or more (got {text})")
     return value
-
-class Stopped(Exception):
-    pass
-
-def stop(signum, _frame):
-    raise Stopped(signum)
 
 def kill_group(p):
     try:
@@ -63,6 +57,10 @@ def main():
         fh = open(log, "wb")
     except OSError as exc:
         ap.error(f"cannot open log file: {exc}")
+    stopped = []  # the handler only takes note: an exception inside Popen.wait can leave its lock taken, and then it waits forever
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        if signal.getsignal(s) != signal.SIG_IGN:  # nohup
+            signal.signal(s, lambda signum, _frame: stopped.append(signum))
     with fh:
         try:
             p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
@@ -70,17 +68,16 @@ def main():
             print(f"bounded-run: {exc}", file=sys.stderr)
             code = 127
         else:
-            for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-                if signal.getsignal(s) != signal.SIG_IGN:  # nohup
-                    signal.signal(s, stop)
-            try:
-                code = p.wait(timeout=a.timeout)
-                if code < 0:
-                    code = 128 - code
-            except subprocess.TimeoutExpired:
-                kill_group(p); code = 124
-            except Stopped as exc:
-                kill_group(p); code = 128 + exc.args[0]
+            end = time.monotonic() + a.timeout; code = None
+            while code is None:
+                left = end - time.monotonic()
+                try:
+                    code = p.wait(timeout=max(0, min(0.05, left)))
+                    if code < 0:
+                        code = 128 - code
+                except subprocess.TimeoutExpired:
+                    if stopped or left <= 0:
+                        kill_group(p); code = 128 + stopped[0] if stopped else 124
     if sys.stdout and sys.stdout.errors == "strict":
         sys.stdout.reconfigure(errors="replace")  # a character this console cannot show must not hide the exit code
     with open(log, "rb") as fh:
