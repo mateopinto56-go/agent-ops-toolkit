@@ -124,6 +124,17 @@ class BoundedRun(unittest.TestCase):
                 for _ in range(100):
                     os.kill(grandchild, 0); time.sleep(0.05)
 
+    def test_timeout_of_a_command_that_may_not_be_killed_is_reported(self):
+        # what the system answers when the command runs as another user, as with sudo
+        m = load("bounded-run"); out, err = io.StringIO(), io.StringIO()
+        for command, text in (("sleep 3", "still running"), ("sleep 0.6", "")):
+            with self.subTest(command), mock.patch.object(m.os, "killpg", side_effect=PermissionError(errno.EPERM, "Operation not permitted")), \
+                 mock.patch.object(sys, "argv", ["bounded-run", "--timeout", "0.3", "--", "sh", "-c", command]), mock.patch.object(m.signal, "signal"), \
+                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(m.main(), 124); self.assertIn("exit=124", out.getvalue())
+                self.assertIn(text, err.getvalue()); self.assertEqual(bool(text), bool(err.getvalue()))
+            err.truncate(0); err.seek(0)
+
     def test_unrunnable_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
