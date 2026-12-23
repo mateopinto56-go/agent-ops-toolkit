@@ -156,7 +156,7 @@ class BoundedRun(unittest.TestCase):
                  mock.patch.object(sys, "argv", ["bounded-run", "--timeout", "0.3", "--", "sh", "-c", command]), mock.patch.object(m.signal, "signal"), \
                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 self.assertEqual(m.main(), 124); self.assertIn("exit=124", out.getvalue())
-                self.assertIn(text, err.getvalue()); self.assertEqual(bool(text), bool(err.getvalue()))
+                self.assertIn(text, err.getvalue()); self.assertEqual(bool(text), "bounded-run:" in err.getvalue())  # Python may add its own ResourceWarning
             err.truncate(0); err.seek(0)
 
     def test_unrunnable_command_returns_127_without_traceback(self):
