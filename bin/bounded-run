@@ -8,6 +8,7 @@
 and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed,
 except processes of another user, as with sudo; if none of the group can be killed, it is said on stderr).
 --log starts the file again if it exists. If it is the command itself, one of its arguments (also as --option=FILE) or its standard input, nothing runs and it exits 2.
+A file named inside a longer text, or opened by the command on its own, is not seen and is emptied.
 Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, shutil, signal, subprocess, sys, tempfile
