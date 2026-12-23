@@ -23,6 +23,19 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
+    @unittest.skipIf(os.name == "nt", "needs POSIX memory figures")
+    def test_a_huge_output_is_not_loaded_in_memory(self):
+        code = ("import resource, subprocess, sys; r = subprocess.run(sys.argv[1:], stdout=subprocess.PIPE).stdout\n"
+                "print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // (1024 if sys.platform == 'darwin' else 1), len(r))")
+        r = subprocess.run([sys.executable, "-c", code, sys.executable, str(BIN / "bounded-run"), "--tail", "10", "--",
+                            sys.executable, "-c", "import os; os.ftruncate(1, 200 << 20)"], capture_output=True, text=True)
+        peak_kb, printed = map(int, r.stdout.split())
+        self.assertLess(peak_kb, 100 << 10); self.assertLess(printed, 1000)
+
+    def test_tail_larger_than_any_memory_prints_everything(self):
+        r = run("bounded-run", "--tail", 10 ** 30, "--", "echo", "hello")
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertTrue(r.stdout.startswith("hello\n"))
+
     def test_tail_zero_prints_no_output(self):
         r = run("bounded-run", "--tail", "0", "--", "sh", "-c", "echo hello")
         self.assertNotIn("hello", r.stdout); self.assertIn("exit=0", r.stdout)
