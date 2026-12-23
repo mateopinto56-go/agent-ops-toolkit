@@ -284,6 +284,17 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(self.apply().returncode, 0)
         self.assertEqual(json.loads(other.read_text())["model"], "new/x")
 
+    @unittest.skipIf(os.name == "nt", "needs POSIX links")
+    def test_agents_that_share_a_file_keep_every_change(self):
+        f = self.d / "agents" / "builder.json"; twin = self.d / "agents" / "twin.json"
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "twin": {"effort": "high"}}}}))
+        for link in (os.symlink, os.link):
+            with self.subTest(link.__name__):
+                f.write_text(json.dumps({"model": "old", "effort": "low"})); link(f, twin)
+                r = self.apply(); twin.unlink()
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("2 agent(s) updated", r.stdout)
+                self.assertEqual(json.loads(f.read_text()), {"model": "new/x", "effort": "high"})
+
     @unittest.skipIf(os.name == "nt", "needs POSIX groups")
     def test_apply_keeps_the_group(self):
         f = self.d / "agents" / "builder.json"; own = f.stat().st_gid
