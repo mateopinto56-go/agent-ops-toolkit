@@ -224,6 +224,30 @@ class ProfileSwitch(unittest.TestCase):
         self.assertIn("invalid agent name", r.stdout)
         self.assertEqual(json.loads(outside.read_text())["model"], "keep")
 
+    def test_agents_with_spaces_accents_or_a_leading_underscore_are_changed(self):
+        names = ["code reviewer", "revisión", "_base", "team:qa", "v1..2"]
+        for n in names:
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        r = self.apply(env={**os.environ, "PYTHONIOENCODING": "ascii"})  # a console without accents must not stop it halfway
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("5 agent(s) updated", r.stdout)
+        for n in names:
+            self.assertEqual(json.loads((self.d / "agents" / f"{n}.json").read_text()), {"model": "new/x"}, n)
+
+    def test_names_that_are_not_a_visible_file_of_the_folder_are_skipped(self):
+        names = ["", ".hidden", "./builder", "../agents/builder", str(self.d / "agents" / "builder"), "half \ud83d", "nul\0"]
+        for n in ("", ".hidden"):
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        r = self.apply()
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("0 agent(s) updated", r.stdout)
+        self.assertEqual(r.stdout.count("invalid agent name"), 5, r.stdout)
+
+    def test_a_name_too_long_for_a_file_is_reported_without_traceback(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "a b" * 200: {"model": "z"}}}}))
+        r = self.apply()
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr); self.assertIn("nothing was changed", r.stderr)
+
     def test_unknown_profile_fails(self):
         r = run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents")
         self.assertNotEqual(r.returncode, 0); self.assertIn("unknown profile: nope (available: stable)", r.stderr)

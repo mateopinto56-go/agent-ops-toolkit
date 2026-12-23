@@ -47,7 +47,7 @@ mem-gate --min-free-pct 20 --max-swap-mb 1024 && ./launch-workers.sh
 profile-switch apply economy --profiles examples/profiles.example.json --agents-dir ./agents --dry
 ```
 
-`npm test`, `./launch-workers.sh` y `./agents` representan tu propia orden, tu script y tu carpeta de agentes (ninguno está en este repositorio). `profile-switch` espera un archivo JSON por agente, `<agents-dir>/<agente>.json` (por ejemplo `agents/reviewer.json`), y solo cambia sus claves `model` y `effort`; los agentes sin archivo `.json` se omiten, y si la carpeta no existe es un error.
+`npm test`, `./launch-workers.sh` y `./agents` representan tu propia orden, tu script y tu carpeta de agentes (ninguno está en este repositorio). `profile-switch` espera un archivo JSON por agente, `<agents-dir>/<agente>.json` (por ejemplo `agents/reviewer.json`), y solo cambia sus claves `model` y `effort`; el nombre de un agente puede llevar espacios o tildes, pero si lleva una barra o empieza por punto se omite; los agentes sin archivo `.json` se omiten, y si la carpeta no existe es un error.
 
 ## Pruebas
 

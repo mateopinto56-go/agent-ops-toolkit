@@ -5,11 +5,11 @@
   profile-switch apply NAME --profiles FILE --agents-dir DIR [--dry]
 
 Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", "effort": "high"}}}}
-Each agent is a JSON file DIR/<agent>.json; only its "model" and "effort" keys are changed. Deterministic, no network.
+Each agent is a JSON file DIR/<agent>.json; a name can have spaces or accents, but not a slash or a dot at the start. Only its "model" and "effort" keys are changed. Deterministic, no network.
 apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1. If a write fails, for example
 on a full disk, it puts the old content of that file back, says which file it is and exits 1; the files written before it stay changed.
 """
-import argparse, json, re, sys
+import argparse, json, sys
 from pathlib import Path
 
 class Damaged(Exception):
@@ -40,6 +40,8 @@ def main():
     ap.add_argument("--profiles", required=True); ap.add_argument("--agents-dir", required=True)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
+    if sys.stdout and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")  # a name this console cannot show must not stop the work halfway
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
     try:
@@ -81,12 +83,12 @@ def main():
         sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
     changes, bad, planned = [], 0, {}  # planned: what each real file will hold; two agents can be links to the same one
     for agent, want in profiles[a.name].items():
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", agent) or ".." in agent:
-            print(f"skip (invalid agent name): {agent!r}"); continue
         f = d / f"{agent}.json"
-        if not f.exists():
-            print(f"skip (no file): {agent}"); continue
+        if not agent or agent.startswith(".") or f.name != f"{agent}.json":  # a path would leave the folder
+            print(f"skip (invalid agent name): {agent!r}"); continue
         try:
+            if not f.exists():
+                print(f"skip (no file): {agent}"); continue
             same = f.stat().st_dev, f.stat().st_ino
             cur = planned[same] if same in planned else json.loads(f.read_text(encoding="utf-8"))
             if not isinstance(cur, dict):
