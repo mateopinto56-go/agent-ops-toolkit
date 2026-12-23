@@ -18,18 +18,21 @@ def read_metrics():
     if "MEM_GATE_FREE_PCT" in os.environ:  # swap defaults to 0 here, so no system reading is needed
         return env_number("MEM_GATE_FREE_PCT"), env_number("MEM_GATE_SWAP_MB", 0)
     free, swap = system_metrics()
+    if swap is None and "MEM_GATE_SWAP_MB" not in os.environ:
+        sys.exit("mem-gate: cannot read swap use from sysctl vm.swapusage")
     return free, env_number("MEM_GATE_SWAP_MB", swap)
 
 def system_metrics():
     if sys.platform == "darwin":
+        env = {**os.environ, "LC_ALL": "C"}  # sysctl writes "9000,31M" in languages with a decimal comma
         vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
         page = int(re.search(r"page size of (\d+)", vm).group(1))
         n = lambda k: int(re.search(k + r":\s+(\d+)", vm).group(1))
         free = n("Pages free") + n("Pages inactive") + n("Pages speculative")
         total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) // page
-        sw = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True).stdout
+        sw = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, env=env).stdout
         used = re.search(r"used = ([\d.]+)M", sw)
-        return 100.0 * free / total, float(used.group(1)) if used else 0.0
+        return 100.0 * free / total, float(used.group(1)) if used else None
     mi = {k: int(v) for k, v in re.findall(r"(\w+):\s+(\d+) kB", open("/proc/meminfo").read())}
     return 100.0 * mi["MemAvailable"] / mi["MemTotal"], (mi["SwapTotal"] - mi["SwapFree"]) / 1024.0
 

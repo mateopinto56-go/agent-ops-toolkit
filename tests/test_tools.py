@@ -7,6 +7,11 @@ BIN = Path(__file__).resolve().parent.parent / "bin"
 def run(tool, *a, env=None):
     return subprocess.run([sys.executable, str(BIN / tool), *map(str, a)], capture_output=True, text=True, env={**os.environ, **(env or {})})
 
+def load(tool):
+    loader = importlib.machinery.SourceFileLoader(tool.replace("-", "_"), str(BIN / tool))
+    m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
+    return m
+
 class BoundedRun(unittest.TestCase):
     def test_exit_code_and_log(self):
         log = Path(tempfile.mkdtemp()) / "o.log"
@@ -158,6 +163,34 @@ class MemGate(unittest.TestCase):
             r = run("mem-gate", env=env)
             self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
             self.assertIn("must be a number", r.stderr)
+
+    def mac(self, env, swap="total = 10240.00M  used = 9000.31M  free = 1239.69M  (encrypted)"):
+        """Run mem-gate as on a Mac: sysctl lives in /usr/sbin and writes decimals the way the language does."""
+        def fake(cmd, env=None, **_):
+            env = os.environ if env is None else env
+            if cmd[0] == "sysctl" and "/usr/sbin" not in env.get("PATH", "").split(":"):
+                raise FileNotFoundError(errno.ENOENT, "No such file or directory", "sysctl")
+            comma = env.get("LC_ALL", "").startswith("es_ES")
+            out = {"vm_stat": "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   100.\nPages inactive:  300.\nPages speculative: 100.\n",
+                   "hw.memsize": str(16384 * 1000), "vm.swapusage": swap.replace(".", ",") if comma else swap}[cmd[-1]]
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+        m = load("mem-gate"); out = io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "platform", "darwin"), \
+             mock.patch.object(sys, "argv", ["mem-gate"]), mock.patch.object(m.subprocess, "run", fake), contextlib.redirect_stdout(out):
+            try:
+                return m.main(), out.getvalue()
+            except SystemExit as exc:
+                return exc.code, out.getvalue()
+
+    def test_mac_swap_is_read_whatever_the_decimal_mark_of_the_language(self):
+        for lang in ("C", "es_ES.UTF-8"):
+            with self.subTest(lang):
+                self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "LC_ALL": lang}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
+
+    def test_mac_swap_that_cannot_be_read_is_not_taken_as_zero(self):
+        code, out = self.mac({"PATH": "/usr/bin:/usr/sbin"}, swap="")
+        self.assertIn("cannot read swap", str(code)); self.assertEqual(out, "")
+        self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "MEM_GATE_SWAP_MB": "7"}, swap=""), (0, "OK: free=50.0% swap=7MB\n"))
 
 class ProfileSwitch(unittest.TestCase):
     def setUp(self):
@@ -343,8 +376,7 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(read(), before); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
 
     def test_a_file_that_cannot_be_put_back_is_reported_as_damaged(self):
-        loader = importlib.machinery.SourceFileLoader("profile_switch", str(BIN / "profile-switch"))
-        m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
+        m = load("profile-switch")
         class HalfWritten(io.FileIO):
             def write(self, content):
                 super().write(content[:len(content) // 2])
