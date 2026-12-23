@@ -24,12 +24,13 @@ def read_metrics():
 
 def system_metrics():
     if sys.platform == "darwin":
-        env = {**os.environ, "LC_ALL": "C"}  # sysctl writes "9000,31M" in languages with a decimal comma
+        # LC_ALL: sysctl writes "9000,31M" in languages with a decimal comma. PATH: cron leaves out /usr/sbin, where sysctl is
+        env = {**os.environ, "LC_ALL": "C", "PATH": os.environ.get("PATH", os.defpath) + ":/usr/sbin"}
         vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
         page = int(re.search(r"page size of (\d+)", vm).group(1))
         n = lambda k: int(re.search(k + r":\s+(\d+)", vm).group(1))
         free = n("Pages free") + n("Pages inactive") + n("Pages speculative")
-        total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) // page
+        total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, env=env).stdout) // page
         sw = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, env=env).stdout
         used = re.search(r"used = ([\d.]+)M", sw)
         return 100.0 * free / total, float(used.group(1)) if used else None

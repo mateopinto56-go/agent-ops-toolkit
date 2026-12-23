@@ -187,6 +187,9 @@ class MemGate(unittest.TestCase):
             with self.subTest(lang):
                 self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "LC_ALL": lang}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
 
+    def test_mac_finds_sysctl_with_the_short_path_of_cron(self):
+        self.assertEqual(self.mac({"PATH": "/usr/bin:/bin"}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
+
     def test_mac_swap_that_cannot_be_read_is_not_taken_as_zero(self):
         code, out = self.mac({"PATH": "/usr/bin:/usr/sbin"}, swap="")
         self.assertIn("cannot read swap", str(code)); self.assertEqual(out, "")
