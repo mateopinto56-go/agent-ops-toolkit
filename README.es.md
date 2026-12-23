@@ -6,6 +6,8 @@ Tres herramientas pequeñas de línea de comandos para quien ejecuta agentes u o
 
 No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permisos de tu usuario.
 
+> **Problema conocido (22 de diciembre de 2026):** `bounded-run --log` puede borrar el contenido de un archivo tuyo. Si `--log` nombra un archivo que usa el comando, por ejemplo `bounded-run --log deploy.sh -- bash deploy.sh`, ese archivo se vacía antes de empezar y se pierde lo que tenía. Pasa en todas las versiones desde la v0.1.0. Mientras siga este aviso, da a `--log` el nombre de un archivo nuevo o no lo pongas: el registro va entonces a un archivo temporal.
+
 | Herramienta | Qué hace |
 | --- | --- |
 | `bin/bounded-run` | Ejecuta un comando con límite de tiempo (`--timeout`, 600 segundos por defecto; mata el grupo de procesos, exit 124) y una cola de salida acotada; la salida completa queda en un archivo de registro. |
