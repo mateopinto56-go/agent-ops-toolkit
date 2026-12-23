@@ -74,6 +74,13 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--", "sh", "-c", r"printf '\342\234\223 fine'; exit 3", env={"PYTHONIOENCODING": "latin-1"})
         self.assertEqual(r.returncode, 3, r.stderr); self.assertIn("? fine\nexit=3", r.stdout)
 
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_closed_standard_output_keeps_the_exit_code(self):
+        for code in (0, 3):
+            r = subprocess.run(["sh", "-c", '"$@" >&-', "sh", sys.executable, str(BIN / "bounded-run"), "--tail", "2", "--", "sh", "-c", f"echo hello; exit {code}"],
+                               capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stderr), (code, ""))
+
     def test_missing_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = Path(tmp) / "missing-command"

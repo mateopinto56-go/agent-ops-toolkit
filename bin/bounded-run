@@ -80,8 +80,8 @@ def main():
         fh.seek(size - shown)
         data = fh.read(shown)
     if size > shown:
-        sys.stdout.write(f"[... {size - shown} bytes omitted, see log ...]\n")
-    sys.stdout.write(data.decode(errors="replace"))
+        print(f"[... {size - shown} bytes omitted, see log ...]")
+    print(data.decode(errors="replace"), end="")  # print, not write: with standard output closed it does nothing
     print(f"\nexit={code} log={log}")
     return code
 
