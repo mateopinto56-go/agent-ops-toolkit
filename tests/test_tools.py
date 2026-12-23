@@ -244,6 +244,14 @@ class ProfileSwitch(unittest.TestCase):
         cur = json.loads((self.d / "agents" / "builder.json").read_text())
         self.assertEqual((cur["model"], cur["prompt"]), ("old", "keep me"))
 
+    def test_model_and_effort_must_be_text(self):
+        for bad in ({"model": None}, {"effort": 5}, {"model": "new/x", "effort": ["high"]}):
+            with self.subTest(bad):
+                self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": bad}}}))
+                r = self.apply()
+                self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("stable.builder: model and effort must be text", r.stderr)
+                self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
     def test_agent_name_cannot_escape_directory(self):
         outside = self.d / "outside.json"; outside.write_text(json.dumps({"model": "keep"}))
         self.prof.write_text(json.dumps({"profiles": {"p": {"../outside": {"model": "hacked"}, "a/b": {"model": "x"}}}}))

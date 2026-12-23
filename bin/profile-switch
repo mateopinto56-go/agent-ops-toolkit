@@ -62,6 +62,8 @@ def main():
             extra = sorted(set(want) - {"model", "effort"})
             if extra:
                 sys.exit(f"invalid profiles file: {name}.{agent} may only set model and effort, not {', '.join(extra)}")
+            if not all(isinstance(v, str) for v in want.values()):
+                sys.exit(f"invalid profiles file: {name}.{agent}: model and effort must be text")
     d = Path(a.agents_dir)
     if not d.is_dir():
         sys.exit(f"agents dir not found: {d}")
