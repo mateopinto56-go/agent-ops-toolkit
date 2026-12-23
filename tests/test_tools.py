@@ -130,6 +130,16 @@ class BoundedRun(unittest.TestCase):
         p = subprocess.run([sys.executable, str(BIN.parent / "tests" / "signal_at_lock.py"), str(BIN / "bounded-run"), "--", "sleep", "30"], stdout=subprocess.PIPE, text=True, timeout=20)
         self.assertEqual(p.returncode, 143); self.assertIn("exit=143", p.stdout)
 
+    def test_a_signal_still_ends_it_when_nobody_reads_its_output(self):
+        with tempfile.TemporaryDirectory() as tmp:  # the command is over and the last print waits for a full pipe
+            done = Path(tmp) / "done"
+            p = subprocess.Popen([sys.executable, str(BIN / "bounded-run"), "--tail", "1000000", "--log", str(Path(tmp) / "log"), "--", "sh", "-c", f"head -c 900000 /dev/zero; touch {done}"], stdout=subprocess.PIPE)
+            while not done.exists():
+                self.assertIsNone(p.poll()); time.sleep(0.05)
+            time.sleep(1); p.send_signal(signal.SIGTERM)
+            try: self.assertEqual(p.wait(10), -signal.SIGTERM)
+            finally: p.kill(); p.stdout.close(); p.wait()
+
     def test_nohup_keeps_the_command_when_the_terminal_closes(self):
         for prefix, code in ((["nohup"], 7), ([], 129)):
             with self.subTest(prefix), tempfile.TemporaryDirectory() as tmp:
