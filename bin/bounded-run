@@ -7,9 +7,10 @@
 (128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
 and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed,
 except processes of another user, as with sudo; if none of the group can be killed, it is said on stderr).
+--log starts the file again if it exists. If it is the command itself, one of its arguments (also as --option=FILE) or its standard input, nothing runs and it exits 2.
 Truncated console output proves nothing: check the exit code.
 """
-import argparse, os, signal, subprocess, sys, tempfile
+import argparse, os, shutil, signal, subprocess, sys, tempfile
 
 def seconds(text):
     value = float(text)
@@ -48,6 +49,11 @@ def main():
         ap.error("--tail must be >= 0")
     if a.log:
         log = a.log
+        if os.path.isfile(log):  # opening it empties it: never one that the command is about to read
+            program = cmd[0] if os.path.dirname(cmd[0]) else shutil.which(cmd[0]) or ""
+            for used in (0, program, *cmd[1:], *(c.partition("=")[2] for c in cmd[1:])):  # 0: standard input
+                if os.path.exists(used) and os.path.samefile(used, log):
+                    ap.error(f"--log {log} is the same file as {used or 'standard input'}, which the command uses, and would be emptied: choose another file")
     else:
         fd, log = tempfile.mkstemp(prefix="bounded-run-", suffix=".log")
         os.close(fd)

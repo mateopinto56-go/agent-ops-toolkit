@@ -6,6 +6,8 @@ Three small command-line tools for people who run agents or other long jobs on t
 
 They are not a sandbox: a command started with `bounded-run` keeps all your user's permissions.
 
+> **If you use v0.1.0, you can lose a file:** its `bounded-run --log` empties the file it names, even when the command uses it, as in `bounded-run --log deploy.sh -- bash deploy.sh`. It is fixed on `main`. If you stay on v0.1.0, give `--log` the name of a new file.
+
 | Tool | What it does |
 | --- | --- |
 | `bin/bounded-run` | Run a command with a timeout (`--timeout`, 600 seconds by default; kills the process group, exit 124) and a capped console tail; the full output is kept in a log file. |
