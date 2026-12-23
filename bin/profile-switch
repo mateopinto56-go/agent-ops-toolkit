@@ -6,6 +6,7 @@
 
 Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", "effort": "high"}}}}
 Each agent is a JSON file DIR/<agent>.json; a name can have spaces or accents, but not a slash or a dot at the start. Only its "model" and "effort" keys are changed. Deterministic, no network.
+Both must be text: a null or a number in any profile makes the whole profiles file invalid, for status too.
 apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1. If a write fails, for example
 on a full disk, it puts the old content of that file back, says which file it is and exits 1; the files written before it stay changed.
 """

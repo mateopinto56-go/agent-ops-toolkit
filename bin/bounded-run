@@ -5,8 +5,8 @@
 
 --timeout is in seconds (inf: no limit). Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
 (128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
-and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed;
-a command that runs as another user, as with sudo, cannot be killed: it is said on stderr).
+and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed,
+except processes of another user, as with sudo; if none of the group can be killed, it is said on stderr).
 Truncated console output proves nothing: check the exit code.
 """
 import argparse, os, signal, subprocess, sys, tempfile
