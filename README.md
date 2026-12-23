@@ -6,7 +6,7 @@ Three small command-line tools for people who run agents or other long jobs on t
 
 They are not a sandbox: a command started with `bounded-run` keeps all your user's permissions.
 
-> **Known problem (22 December 2026):** `bounded-run --log` can erase your own file. If `--log` names a file that the command uses, for example `bounded-run --log deploy.sh -- bash deploy.sh`, that file is emptied before the command starts and its content is lost. It happens in every version since v0.1.0. Until this notice is gone, give `--log` the name of a new file, or leave it out: the log then goes to a temporary file.
+> **If you use v0.1.0, you can lose a file:** its `bounded-run --log` empties the file it names, even when the command uses it, as in `bounded-run --log deploy.sh -- bash deploy.sh`. It is fixed on `main`. If you stay on v0.1.0, give `--log` the name of a new file.
 
 | Tool | What it does |
 | --- | --- |
