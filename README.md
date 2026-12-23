@@ -2,11 +2,13 @@ English | [Español](README.es.md)
 
 # agent-ops-toolkit
 
-Three small, dependency-free utilities for running automated workers safely.
+Three small command-line tools for people who run agents or other long jobs on their own machine. They stop a command that takes too long, check free memory before a heavy job starts, and change the model of many agents at once.
+
+They are not a sandbox: a command started with `bounded-run` keeps all your user's permissions.
 
 | Tool | What it does |
 | --- | --- |
-| `bin/bounded-run` | Run a command with a timeout (kills the process group, exit 124) and a capped console tail; the full output is kept in a log file. |
+| `bin/bounded-run` | Run a command with a timeout (`--timeout`, 600 seconds by default; kills the process group, exit 124) and a capped console tail; the full output is kept in a log file. |
 | `bin/mem-gate` | Exit 0 only if free memory and swap allow heavy work (macOS and Linux). Use as `mem-gate && start-job`. |
 | `bin/profile-switch` | Apply a named profile (model and effort per agent) to a folder of agent JSON files, with `--dry` preview. If any target agent file is invalid JSON, nothing is written. |
 
@@ -30,6 +32,14 @@ Rather not set it up yourself? We can do it for you:
 Tell us what you run today and you get scope and timeline before any work starts: [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=agent-ops-toolkit).
 
 ## Example
+
+To try it without any file of your own:
+
+```sh
+bounded-run --timeout 2 -- sleep 10
+```
+
+It stops the command after 2 seconds and prints `exit=124` with the path of the log. With your own commands:
 
 ```sh
 bounded-run --timeout 120 --tail 2000 -- npm test

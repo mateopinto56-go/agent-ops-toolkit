@@ -6,10 +6,32 @@
 
 Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", "effort": "high"}}}}
 Each agent is a JSON file DIR/<agent>.json; only its "model" and "effort" keys are changed. Deterministic, no network.
-apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1.
+apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1. If a write fails, for example
+on a full disk, it puts the old content of that file back, says which file it is and exits 1; the files written before it stay changed.
 """
 import argparse, json, re, sys
 from pathlib import Path
+
+class Damaged(Exception):
+    """The write failed and the old content could not be put back."""
+
+def replace_bytes(path, data):
+    """Write in the same file, so its owner, group, permissions, access list, attributes and links stay. If that fails, put the old content back."""
+    def write(content):
+        with open(path, "r+b") as fh:  # does not empty the file first
+            fh.write(content); fh.truncate()
+    with open(path, "r+b") as fh:  # a read-only file stops here
+        old = fh.read()
+    try:
+        write(data)
+    except BaseException as exc:
+        try:
+            write(old)
+        except OSError:
+            with open(path, "rb") as fh:
+                if fh.read() != old:
+                    raise Damaged(getattr(exc, "strerror", None) or repr(exc)) from exc
+        raise
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -57,7 +79,7 @@ def main():
         return 1 if bad else 0
     if a.name not in profiles:
         sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
-    changes, bad = [], 0
+    changes, bad, planned = [], 0, {}  # planned: what each real file will hold; two agents can be links to the same one
     for agent, want in profiles[a.name].items():
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", agent) or ".." in agent:
             print(f"skip (invalid agent name): {agent!r}"); continue
@@ -65,22 +87,29 @@ def main():
         if not f.exists():
             print(f"skip (no file): {agent}"); continue
         try:
-            cur = json.loads(f.read_text(encoding="utf-8"))
+            same = f.stat().st_dev, f.stat().st_ino
+            cur = planned[same] if same in planned else json.loads(f.read_text(encoding="utf-8"))
             if not isinstance(cur, dict):
                 raise ValueError("not a JSON object")
         except OSError as exc:
             print(f"{agent}: cannot read ({exc.strerror})", file=sys.stderr); bad += 1; continue
         except ValueError as exc:
             print(f"{agent}: invalid JSON ({exc})", file=sys.stderr); bad += 1; continue
-        new = {**cur, **want}
+        planned[same] = new = {**cur, **want}
         if new != cur:
-            changes.append((agent, f, new))
+            # half an escaped emoji (\ud83d) has no UTF-8 form: write it back as the escape it was
+            changes.append((agent, f, (json.dumps(new, indent=2, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace")))
     if bad:
         sys.exit("nothing was changed: fix the invalid agent file(s) first")
-    for agent, f, new in changes:
-        print(f"{'would change' if a.dry else 'changed'}: {agent}")
+    for agent, f, data in changes:
         if not a.dry:
-            f.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            try:
+                replace_bytes(f, data)
+            except OSError as exc:
+                sys.exit(f"{agent}: cannot write ({exc.strerror}); this file was not changed")
+            except Damaged as exc:
+                sys.exit(f"{agent}: cannot write ({exc}) and its old content could not be put back: {f} is damaged, restore it from a copy")
+        print(f"{'would change' if a.dry else 'changed'}: {agent}")
     print(f"{len(changes)} agent(s) {'would change' if a.dry else 'updated'}")
     return 0
 

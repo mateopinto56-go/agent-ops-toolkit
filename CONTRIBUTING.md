@@ -4,7 +4,7 @@ Thanks for your interest in improving agent-ops-toolkit. Small, focused changes 
 
 ## Requirements
 
-- Python 3.8 or newer (CI uses 3.12)
+- Python 3.8 or newer (CI uses 3.8 and 3.12)
 - Bash
 
 ## Setup
@@ -24,7 +24,7 @@ The same command runs in CI on every pull request. Please make sure it passes be
 
 ## Finding something to work on
 
-Issues labelled [good first issue](https://github.com/mateopinto56-go/agent-ops-toolkit/labels/good%20first%20issue) are small and self-contained. Each one says which file to look at and how to check the result. Leave a comment if you want to take one, so nobody duplicates work.
+If you want to take an open issue, leave a comment there first, so nobody duplicates work. For anything else, open an issue with your idea.
 
 ## Pull requests
 

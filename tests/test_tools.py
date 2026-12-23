@@ -1,4 +1,5 @@
-import json, os, signal, subprocess, sys, tempfile, time, unittest
+import contextlib, errno, importlib.machinery, importlib.util, io, json, os, signal, struct, subprocess, sys, tempfile, time, unittest
+from unittest import mock
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -32,6 +33,24 @@ class BoundedRun(unittest.TestCase):
     def test_timeout_returns_124(self):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
+
+    def test_bad_timeout_is_a_usage_error_and_nothing_runs(self):
+        marker = Path(tempfile.mkdtemp()) / "ran"
+        for bad in ("nan", "-1"):
+            with self.subTest(bad):
+                r = run("bounded-run", f"--timeout={bad}", "--", "sh", "-c", "touch \"$1\"; exec sleep 1.3147", "sh", marker)
+                self.assertEqual(r.returncode, 2, r.stderr); self.assertIn("--timeout", r.stderr)
+                self.assertNotIn("Traceback", r.stderr); self.assertFalse(marker.exists())
+
+    def test_infinite_or_huge_timeout_means_no_limit_in_practice(self):
+        for value in ("inf", "1e300", "1e9"):
+            with self.subTest(value):
+                r = run("bounded-run", "--timeout", value, "--", "sh", "-c", "sleep 0.2; exit 3")
+                self.assertEqual(r.returncode, 3, r.stderr)
+
+    def test_help_says_the_default_limits(self):
+        out = run("bounded-run", "--help").stdout
+        self.assertIn("--timeout 600", out); self.assertIn("--tail 4000", out)
 
     def test_missing_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -77,6 +96,18 @@ class BoundedRun(unittest.TestCase):
             time.sleep(0.2)
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
+
+    def test_nohup_keeps_the_command_when_the_terminal_closes(self):
+        for prefix, code in ((["nohup"], 7), ([], 129)):
+            with self.subTest(prefix), tempfile.TemporaryDirectory() as tmp:
+                ready = Path(tmp) / "ready"
+                p = subprocess.Popen([*prefix, sys.executable, str(BIN / "bounded-run"), "--", "sh", "-c", f"touch {ready}; sleep 3; exit 7"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                while not ready.exists():
+                    self.assertIsNone(p.poll()); time.sleep(0.05)
+                time.sleep(0.5)
+                p.send_signal(signal.SIGHUP)
+                out, _ = p.communicate(timeout=60)
+                self.assertEqual(p.returncode, code); self.assertIn(f"exit={code}", out)
 
     def test_timeout_kills_processes_started_by_the_command(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -217,6 +248,127 @@ class ProfileSwitch(unittest.TestCase):
         r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents", env={"PYTHONIOENCODING": "ascii", "LC_ALL": "C"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("revisá el código", f.read_text(encoding="utf-8"))
+
+    def apply(self, **kw):
+        return subprocess.run([sys.executable, str(BIN / "profile-switch"), "apply", "stable", "--profiles", str(self.prof), "--agents-dir", str(self.d / "agents")], capture_output=True, text=True, **kw)
+
+    def test_apply_keeps_half_an_escaped_emoji(self):
+        f = self.d / "agents" / "builder.json"
+        f.write_text('{"model": "old", "prompt": "go \\ud83d"}')
+        r = self.apply()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(f.read_text()), {"model": "new/x", "prompt": "go \ud83d", "effort": "high"})
+
+    @unittest.skipIf(os.name == "nt", "needs a file size limit")
+    def test_a_failed_write_leaves_the_agent_file_as_it_was(self):
+        import resource
+        f = self.d / "agents" / "builder.json"
+        before = json.dumps({"model": "old", "prompt": "keep me " * 1000}); f.write_text(before)
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                if linked:
+                    os.link(f, self.d / "other.json")
+                r = self.apply(preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (len(before), len(before))))
+                self.assertEqual(f.read_text(), before, "the agent file was cut short")
+                self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr); self.assertIn("builder: cannot write", r.stderr)
+                self.assertEqual([p.name for p in (self.d / "agents").iterdir()], ["builder.json"])
+
+    @unittest.skipIf(os.name == "nt", "needs POSIX links and permissions")
+    def test_apply_keeps_permissions_and_links(self):
+        f = self.d / "agents" / "builder.json"; real = self.d / "real.json"; other = self.d / "other.json"
+        f.rename(real); f.symlink_to(real); real.chmod(0o640)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertTrue(f.is_symlink()); self.assertEqual(real.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(json.loads(real.read_text())["model"], "new/x")
+        real.write_text('{"model": "old"}'); os.link(real, other)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual(json.loads(other.read_text())["model"], "new/x")
+
+    @unittest.skipIf(os.name == "nt", "needs POSIX links")
+    def test_agents_that_share_a_file_keep_every_change(self):
+        f = self.d / "agents" / "builder.json"; twin = self.d / "agents" / "twin.json"
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "twin": {"effort": "high"}}}}))
+        for link in (os.symlink, os.link):
+            with self.subTest(link.__name__):
+                f.write_text(json.dumps({"model": "old", "effort": "low"})); link(f, twin)
+                r = self.apply(); twin.unlink()
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("2 agent(s) updated", r.stdout)
+                self.assertEqual(json.loads(f.read_text()), {"model": "new/x", "effort": "high"})
+
+    @unittest.skipIf(os.name == "nt", "needs POSIX groups")
+    def test_apply_keeps_the_group(self):
+        f = self.d / "agents" / "builder.json"; own = f.stat().st_gid
+        others = [own + 1] if os.geteuid() == 0 else [g for g in os.getgroups() if g != own]
+        if not others:
+            self.skipTest("this user has only one group")
+        os.chown(f, -1, others[0]); f.chmod(0o660)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual((f.stat().st_gid, f.stat().st_mode & 0o777), (others[0], 0o660))
+        self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
+    def test_apply_keeps_extended_attributes(self):
+        f = self.d / "agents" / "builder.json"
+        if sys.platform == "darwin":
+            subprocess.run(["/usr/bin/xattr", "-w", "user.note", "hello", str(f)], check=True)
+            read = lambda: subprocess.run(["/usr/bin/xattr", "-p", "user.note", str(f)], capture_output=True).stdout.strip()
+        elif hasattr(os, "setxattr"):
+            try:
+                os.setxattr(f, "user.note", b"hello")
+            except OSError as exc:
+                self.skipTest(f"no extended attributes here: {exc.strerror}")
+            read = lambda: os.getxattr(f, "user.note") if "user.note" in os.listxattr(f) else None
+        else:
+            self.skipTest("no extended attributes on this system")
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual(read(), b"hello"); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
+    def test_apply_keeps_the_access_control_list(self):
+        f = self.d / "agents" / "builder.json"
+        if sys.platform == "darwin":
+            subprocess.run(["/bin/chmod", "+a", "everyone allow read,write", str(f)], check=True)
+            read = lambda: subprocess.run(["/bin/ls", "-le", str(f)], capture_output=True, text=True).stdout.splitlines()[1:]
+        elif hasattr(os, "setxattr"):
+            name, nobody = "system.posix_acl_access", 0xffffffff
+            # version 2, then tag, permissions and id: owner rw, user 12345 rw, group r, mask rw, others none
+            acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *e) for e in ((1, 6, nobody), (2, 6, 12345), (4, 4, nobody), (16, 6, nobody), (32, 0, nobody)))
+            try:
+                os.setxattr(f, name, acl)
+            except OSError as exc:
+                self.skipTest(f"no access control lists here: {exc.strerror}")
+            read = lambda: os.getxattr(f, name) if name in os.listxattr(f) else None
+        else:
+            self.skipTest("no access control lists on this system")
+        before = read(); self.assertTrue(before)
+        self.assertEqual(self.apply().returncode, 0)
+        self.assertEqual(read(), before); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
+
+    def test_a_file_that_cannot_be_put_back_is_reported_as_damaged(self):
+        loader = importlib.machinery.SourceFileLoader("profile_switch", str(BIN / "profile-switch"))
+        m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
+        class HalfWritten(io.FileIO):
+            def write(self, content):
+                super().write(content[:len(content) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+        broken = lambda path, mode="r": HalfWritten(path, "r+") if mode == "r+b" else open(path, mode)
+        argv = ["profile-switch", "apply", "stable", "--profiles", str(self.prof), "--agents-dir", str(self.d / "agents")]
+        with mock.patch.object(m, "open", broken, create=True), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as stop:
+                m.main()
+        self.assertIn("builder: cannot write (No space left on device)", str(stop.exception))
+        self.assertIn("could not be put back", str(stop.exception)); self.assertNotIn("not changed", str(stop.exception))
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs a user that file permissions stop")
+    def test_apply_follows_the_permissions_of_the_file(self):
+        f = self.d / "agents" / "builder.json"; before = f.read_text()
+        f.chmod(0o444)
+        r = self.apply()
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr); self.assertEqual(f.read_text(), before)
+        f.chmod(0o644); f.parent.chmod(0o555)  # no new file fits in the folder, but this one can be written
+        try:
+            r = self.apply()
+        finally:
+            f.parent.chmod(0o755)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
 
     def test_apply_writes_nothing_when_an_agent_file_is_invalid(self):
         (self.d / "agents" / "broken.json").write_text("{bad")
