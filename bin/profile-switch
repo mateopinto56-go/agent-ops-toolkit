@@ -45,7 +45,7 @@ def main():
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
     try:
-        data = json.loads(Path(a.profiles).read_text(encoding="utf-8"))
+        data = json.loads(Path(a.profiles).read_text(encoding="utf-8-sig"))
     except OSError as exc:
         sys.exit(f"cannot read profiles file: {exc}")
     except ValueError:

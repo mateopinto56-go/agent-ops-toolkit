@@ -315,6 +315,11 @@ class ProfileSwitch(unittest.TestCase):
             self.assertEqual(r.returncode, 1, text); self.assertNotIn("Traceback", r.stderr)
             self.assertIn('profiles file must contain a "profiles" object', r.stderr)
 
+    def test_profiles_file_with_a_byte_order_mark_is_read(self):
+        self.prof.write_bytes(b"\xef\xbb\xbf" + self.prof.read_bytes())
+        r = self.apply()
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("1 agent(s) updated", r.stdout)
+
     def test_missing_agents_dir_fails_for_status_and_apply(self):
         for args in (["status"], ["apply", "stable"]):
             r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "typo")
