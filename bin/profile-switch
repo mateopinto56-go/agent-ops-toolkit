@@ -89,9 +89,13 @@ def main():
         if not agent or agent.startswith(".") or f.name != f"{agent}.json":  # a path would leave the folder
             print(f"skip (invalid agent name): {agent!r}"); continue
         try:
-            if not f.exists():
-                print(f"skip (no file): {agent}"); continue
-            same = f.stat().st_dev, f.stat().st_ino
+            st = f.stat()  # not exists(): since Python 3.14 it also says no when the system cannot tell
+        except (FileNotFoundError, ValueError):  # ValueError: no file can have that name
+            print(f"skip (no file): {agent}"); continue
+        except OSError as exc:
+            print(f"{agent}: cannot read ({exc.strerror})", file=sys.stderr); bad += 1; continue
+        try:
+            same = st.st_dev, st.st_ino
             cur = planned[same] if same in planned else json.loads(f.read_text(encoding="utf-8"))
             if not isinstance(cur, dict):
                 raise ValueError("not a JSON object")
