@@ -91,8 +91,10 @@ def main():
             print(f"skip (invalid agent name): {agent!r}"); continue
         try:
             st = f.stat()  # not exists(): since Python 3.14 it also says no when the system cannot tell
-        except (FileNotFoundError, ValueError):  # ValueError: no file can have that name
+        except FileNotFoundError:
             print(f"skip (no file): {agent}"); continue
+        except ValueError:  # no file can have that name: a null character, half an emoji
+            print(f"skip (invalid agent name): {agent!r}"); continue
         except OSError as exc:
             print(f"{agent}: cannot read ({exc.strerror})", file=sys.stderr); bad += 1; continue
         try:

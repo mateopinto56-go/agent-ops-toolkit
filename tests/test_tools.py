@@ -285,9 +285,9 @@ class ProfileSwitch(unittest.TestCase):
         for n in ("", ".hidden"):
             (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
         self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
-        r = self.apply()
+        r = self.apply(env={**os.environ, "PYTHONIOENCODING": "utf-8:surrogateescape"})  # as with no language set, for example in cron
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("0 agent(s) updated", r.stdout)
-        self.assertEqual(r.stdout.count("invalid agent name"), 5, r.stdout)
+        self.assertEqual(r.stdout.count("invalid agent name"), 7, r.stdout)
 
     def test_a_name_too_long_for_a_file_is_reported_without_traceback(self):
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "a b" * 200: {"model": "z"}}}}))
