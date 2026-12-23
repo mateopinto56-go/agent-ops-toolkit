@@ -70,6 +70,10 @@ class BoundedRun(unittest.TestCase):
         out = run("bounded-run", "--help").stdout
         self.assertIn("--timeout 600", out); self.assertIn("--tail 4000", out)
 
+    def test_a_console_without_the_character_keeps_the_exit_code(self):
+        r = run("bounded-run", "--", "sh", "-c", r"printf '\342\234\223 fine'; exit 3", env={"PYTHONIOENCODING": "latin-1"})
+        self.assertEqual(r.returncode, 3, r.stderr); self.assertIn("? fine\nexit=3", r.stdout)
+
     def test_missing_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = Path(tmp) / "missing-command"
