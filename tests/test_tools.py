@@ -7,6 +7,11 @@ BIN = Path(__file__).resolve().parent.parent / "bin"
 def run(tool, *a, env=None):
     return subprocess.run([sys.executable, str(BIN / tool), *map(str, a)], capture_output=True, text=True, env={**os.environ, **(env or {})})
 
+def load(tool):
+    loader = importlib.machinery.SourceFileLoader(tool.replace("-", "_"), str(BIN / tool))
+    m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
+    return m
+
 class BoundedRun(unittest.TestCase):
     def test_exit_code_and_log(self):
         log = Path(tempfile.mkdtemp()) / "o.log"
@@ -17,6 +22,19 @@ class BoundedRun(unittest.TestCase):
         log = Path(tempfile.mkdtemp()) / "o.log"
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
+
+    @unittest.skipIf(os.name == "nt", "needs POSIX memory figures")
+    def test_a_huge_output_is_not_loaded_in_memory(self):
+        code = ("import resource, subprocess, sys; r = subprocess.run(sys.argv[1:], stdout=subprocess.PIPE).stdout\n"
+                "print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // (1024 if sys.platform == 'darwin' else 1), len(r))")
+        r = subprocess.run([sys.executable, "-c", code, sys.executable, str(BIN / "bounded-run"), "--tail", "10", "--",
+                            sys.executable, "-c", "import os; os.ftruncate(1, 200 << 20)"], capture_output=True, text=True)
+        peak_kb, printed = map(int, r.stdout.split())
+        self.assertLess(peak_kb, 100 << 10); self.assertLess(printed, 1000)
+
+    def test_tail_larger_than_any_memory_prints_everything(self):
+        r = run("bounded-run", "--tail", 10 ** 30, "--", "echo", "hello")
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertTrue(r.stdout.startswith("hello\n"))
 
     def test_tail_zero_prints_no_output(self):
         r = run("bounded-run", "--tail", "0", "--", "sh", "-c", "echo hello")
@@ -51,6 +69,17 @@ class BoundedRun(unittest.TestCase):
     def test_help_says_the_default_limits(self):
         out = run("bounded-run", "--help").stdout
         self.assertIn("--timeout 600", out); self.assertIn("--tail 4000", out)
+
+    def test_a_console_without_the_character_keeps_the_exit_code(self):
+        r = run("bounded-run", "--", "sh", "-c", r"printf '\342\234\223 fine'; exit 3", env={"PYTHONIOENCODING": "latin-1"})
+        self.assertEqual(r.returncode, 3, r.stderr); self.assertIn("? fine\nexit=3", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_closed_standard_output_keeps_the_exit_code(self):
+        for code in (0, 3):
+            r = subprocess.run(["sh", "-c", '"$@" >&-', "sh", sys.executable, str(BIN / "bounded-run"), "--tail", "2", "--", "sh", "-c", f"echo hello; exit {code}"],
+                               capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stderr), (code, ""))
 
     def test_missing_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,6 +126,20 @@ class BoundedRun(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
 
+    def test_a_signal_that_comes_while_popen_holds_its_lock_does_not_hang(self):
+        p = subprocess.run([sys.executable, str(BIN.parent / "tests" / "signal_at_lock.py"), str(BIN / "bounded-run"), "--", "sleep", "30"], stdout=subprocess.PIPE, text=True, timeout=20)
+        self.assertEqual(p.returncode, 143); self.assertIn("exit=143", p.stdout)
+
+    def test_a_signal_still_ends_it_when_nobody_reads_its_output(self):
+        with tempfile.TemporaryDirectory() as tmp:  # the command is over and the last print waits for a full pipe
+            done = Path(tmp) / "done"
+            p = subprocess.Popen([sys.executable, str(BIN / "bounded-run"), "--tail", "1000000", "--log", str(Path(tmp) / "log"), "--", "sh", "-c", f"head -c 900000 /dev/zero; touch {done}"], stdout=subprocess.PIPE)
+            while not done.exists():
+                self.assertIsNone(p.poll()); time.sleep(0.05)
+            time.sleep(1); p.send_signal(signal.SIGTERM)
+            try: self.assertEqual(p.wait(10), -signal.SIGTERM)
+            finally: p.kill(); p.stdout.close(); p.wait()
+
     def test_nohup_keeps_the_command_when_the_terminal_closes(self):
         for prefix, code in ((["nohup"], 7), ([], 129)):
             with self.subTest(prefix), tempfile.TemporaryDirectory() as tmp:
@@ -119,6 +162,17 @@ class BoundedRun(unittest.TestCase):
                 for _ in range(100):
                     os.kill(grandchild, 0); time.sleep(0.05)
 
+    def test_timeout_of_a_command_that_may_not_be_killed_is_reported(self):
+        # what the system answers when the command runs as another user, as with sudo
+        m = load("bounded-run"); out, err = io.StringIO(), io.StringIO()
+        for command, text in (("sleep 3", "still running"), ("sleep 0.6", "")):
+            with self.subTest(command), mock.patch.object(m.os, "killpg", side_effect=PermissionError(errno.EPERM, "Operation not permitted")), \
+                 mock.patch.object(sys, "argv", ["bounded-run", "--timeout", "0.3", "--", "sh", "-c", command]), mock.patch.object(m.signal, "signal"), \
+                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(m.main(), 124); self.assertIn("exit=124", out.getvalue())
+                self.assertIn(text, err.getvalue()); self.assertEqual(bool(text), "bounded-run:" in err.getvalue())  # Python may add its own ResourceWarning
+            err.truncate(0); err.seek(0)
+
     def test_unrunnable_command_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
@@ -131,6 +185,41 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
         self.assertEqual(r.returncode, 2); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("cannot open log file", r.stderr)
+
+    def test_a_log_that_the_command_uses_is_refused_and_kept(self):
+        d = Path(tempfile.mkdtemp()); script = d / "task.sh"; data = d / "data.txt"; ran = d / "ran"
+        text = f"#!/bin/sh\ntouch '{ran}'\n"; script.write_text(text); script.chmod(0o755); data.write_text("keep me\n")
+        (d / "sym.txt").symlink_to(data); os.link(data, d / "hard.txt"); (d / "bin").mkdir(); os.link(data, d / "bin" / "plain")
+        cases = [("task.sh", ["./task.sh"]), ("./task.sh", [script]), (script, ["sh", "task.sh"]), ("task.sh", ["task.sh"]),
+                 ("data.txt", ["./task.sh", data]), ("sym.txt", ["./task.sh", "data.txt"]), ("data.txt", ["./task.sh", "x", "sym.txt"]),
+                 ("hard.txt", ["./task.sh", "data.txt"]), ("data.txt", ["./task.sh", "--input=./data.txt"]), ("data.txt", ["./task.sh", "in=hard.txt"]),
+                 ("data.txt", ["data.txt"]), ("bin/plain", ["plain"])]  # these two cannot start: not executable
+        if (d / "DATA.TXT").exists():  # a disk that takes both cases for the same name, as on most Macs
+            cases.append(("DATA.TXT", ["./task.sh", "data.txt"]))
+        def check(log, command, path=f"{d}{os.pathsep}{d / 'bin'}{os.pathsep}{os.environ['PATH']}", **kw):
+            r = subprocess.run([sys.executable, str(BIN / "bounded-run"), "--log", str(log), "--", *map(str, command)], cwd=d, capture_output=True, text=True,
+                               env={**os.environ, "PATH": path}, **kw)
+            self.assertEqual((script.read_text(), data.read_text()), (text, "keep me\n"), "a file of the user was emptied")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("same file", r.stderr); self.assertFalse(ran.exists())
+        for log, command in cases:
+            with self.subTest(log=str(log), command=list(map(str, command))):
+                script.write_text(text); data.write_text("keep me\n")
+                check(log, command)
+        with self.subTest("a script named without ./ and outside PATH"):
+            script.write_text(text); data.write_text("keep me\n")
+            check("task.sh", ["task.sh"], path=os.environ["PATH"])
+        with self.subTest("standard input"), open(data) as fh:
+            script.write_text(text)
+            check("data.txt", ["./task.sh"], stdin=fh)
+
+    def test_a_log_that_exists_and_the_command_does_not_use_is_written_again(self):
+        d = Path(tempfile.mkdtemp()); (d / "o.log").write_text("old\n" * 9); (d / "echo").write_text("not the command\n")
+        for log, command in (("o.log", ["echo", "new"]), ("echo", ["echo", "new"]), ("/dev/null", ["cat", "/dev/null"])):
+            with self.subTest(log):
+                r = subprocess.run([sys.executable, str(BIN / "bounded-run"), "--log", log, "--", *command], cwd=d, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                if log != "/dev/null":
+                    self.assertEqual((d / log).read_text(), "new\n")
 
 class MemGate(unittest.TestCase):
     def test_ok(self):
@@ -159,6 +248,37 @@ class MemGate(unittest.TestCase):
             self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
             self.assertIn("must be a number", r.stderr)
 
+    def mac(self, env, swap="total = 10240.00M  used = 9000.31M  free = 1239.69M  (encrypted)"):
+        """Run mem-gate as on a Mac: sysctl lives in /usr/sbin and writes decimals the way the language does."""
+        def fake(cmd, env=None, **_):
+            env = os.environ if env is None else env
+            if cmd[0] == "sysctl" and "/usr/sbin" not in env.get("PATH", "").split(":"):
+                raise FileNotFoundError(errno.ENOENT, "No such file or directory", "sysctl")
+            comma = env.get("LC_ALL", "").startswith("es_ES")
+            out = {"vm_stat": "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   100.\nPages inactive:  300.\nPages speculative: 100.\n",
+                   "hw.memsize": str(16384 * 1000), "vm.swapusage": swap.replace(".", ",") if comma else swap}[cmd[-1]]
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+        m = load("mem-gate"); out = io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "platform", "darwin"), \
+             mock.patch.object(sys, "argv", ["mem-gate"]), mock.patch.object(m.subprocess, "run", fake), contextlib.redirect_stdout(out):
+            try:
+                return m.main(), out.getvalue()
+            except SystemExit as exc:
+                return exc.code, out.getvalue()
+
+    def test_mac_swap_is_read_whatever_the_decimal_mark_of_the_language(self):
+        for lang in ("C", "es_ES.UTF-8"):
+            with self.subTest(lang):
+                self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "LC_ALL": lang}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
+
+    def test_mac_finds_sysctl_with_the_short_path_of_cron(self):
+        self.assertEqual(self.mac({"PATH": "/usr/bin:/bin"}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
+
+    def test_mac_swap_that_cannot_be_read_is_not_taken_as_zero(self):
+        code, out = self.mac({"PATH": "/usr/bin:/usr/sbin"}, swap="")
+        self.assertIn("cannot read swap", str(code)); self.assertEqual(out, "")
+        self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "MEM_GATE_SWAP_MB": "7"}, swap=""), (0, "OK: free=50.0% swap=7MB\n"))
+
 class ProfileSwitch(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()); (self.d / "agents").mkdir()
@@ -184,12 +304,44 @@ class ProfileSwitch(unittest.TestCase):
         cur = json.loads((self.d / "agents" / "builder.json").read_text())
         self.assertEqual((cur["model"], cur["prompt"]), ("old", "keep me"))
 
+    def test_model_and_effort_must_be_text(self):
+        for bad in ({"model": None}, {"effort": 5}, {"model": "new/x", "effort": ["high"]}):
+            with self.subTest(bad):
+                self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": bad}}}))
+                r = self.apply()
+                self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("stable.builder: model and effort must be text", r.stderr)
+                self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
+
     def test_agent_name_cannot_escape_directory(self):
         outside = self.d / "outside.json"; outside.write_text(json.dumps({"model": "keep"}))
         self.prof.write_text(json.dumps({"profiles": {"p": {"../outside": {"model": "hacked"}, "a/b": {"model": "x"}}}}))
         r = run("profile-switch", "apply", "p", "--profiles", self.prof, "--agents-dir", self.d / "agents")
         self.assertIn("invalid agent name", r.stdout)
         self.assertEqual(json.loads(outside.read_text())["model"], "keep")
+
+    def test_agents_with_spaces_accents_or_a_leading_underscore_are_changed(self):
+        names = ["code reviewer", "revisión", "_base", "team:qa", "v1..2"]
+        for n in names:
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        r = self.apply(env={**os.environ, "PYTHONIOENCODING": "ascii"})  # a console without accents must not stop it halfway
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("5 agent(s) updated", r.stdout)
+        for n in names:
+            self.assertEqual(json.loads((self.d / "agents" / f"{n}.json").read_text()), {"model": "new/x"}, n)
+
+    def test_names_that_are_not_a_visible_file_of_the_folder_are_skipped(self):
+        names = ["", ".hidden", "./builder", "../agents/builder", str(self.d / "agents" / "builder"), "half \ud83d", "nul\0"]
+        for n in ("", ".hidden"):
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        r = self.apply(env={**os.environ, "PYTHONIOENCODING": "utf-8:surrogateescape"})  # as with no language set, for example in cron
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("0 agent(s) updated", r.stdout)
+        self.assertEqual(r.stdout.count("invalid agent name"), 7, r.stdout)
+
+    def test_a_name_too_long_for_a_file_is_reported_without_traceback(self):
+        self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x"}, "a b" * 200: {"model": "z"}}}}))
+        r = self.apply()
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr); self.assertIn("nothing was changed", r.stderr)
 
     def test_unknown_profile_fails(self):
         r = run("profile-switch", "apply", "nope", "--profiles", self.prof, "--agents-dir", self.d / "agents")
@@ -212,6 +364,11 @@ class ProfileSwitch(unittest.TestCase):
             self.assertEqual(r.returncode, 1, text); self.assertNotIn("Traceback", r.stderr)
             self.assertIn('profiles file must contain a "profiles" object', r.stderr)
 
+    def test_profiles_file_with_a_byte_order_mark_is_read(self):
+        self.prof.write_bytes(b"\xef\xbb\xbf" + self.prof.read_bytes())
+        r = self.apply()
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("1 agent(s) updated", r.stdout)
+
     def test_missing_agents_dir_fails_for_status_and_apply(self):
         for args in (["status"], ["apply", "stable"]):
             r = run("profile-switch", *args, "--profiles", self.prof, "--agents-dir", self.d / "typo")
@@ -222,6 +379,11 @@ class ProfileSwitch(unittest.TestCase):
         r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("aaa: invalid JSON", r.stdout); self.assertIn("builder: model=old", r.stdout)
+
+    def test_status_passes_over_hidden_files(self):
+        (self.d / "agents" / "._builder.json").write_bytes(b"\0\5\x16\7\0\2\0\0Mac OS X\xff")  # macOS leaves these on exFAT and network disks
+        r = run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+        self.assertEqual(r.returncode, 0, r.stdout); self.assertEqual(r.stdout, "builder: model=old effort=low matches=-\n")
 
     def test_unreadable_agent_file_is_reported_without_traceback(self):
         (self.d / "agents" / "folder.json").mkdir()
@@ -343,8 +505,7 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(read(), before); self.assertEqual(json.loads(f.read_text())["model"], "new/x")
 
     def test_a_file_that_cannot_be_put_back_is_reported_as_damaged(self):
-        loader = importlib.machinery.SourceFileLoader("profile_switch", str(BIN / "profile-switch"))
-        m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
+        m = load("profile-switch")
         class HalfWritten(io.FileIO):
             def write(self, content):
                 super().write(content[:len(content) // 2])

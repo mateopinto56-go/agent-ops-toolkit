@@ -5,11 +5,12 @@
   profile-switch apply NAME --profiles FILE --agents-dir DIR [--dry]
 
 Profiles file: {"profiles": {"stable": {"reviewer": {"model": "provider/model", "effort": "high"}}}}
-Each agent is a JSON file DIR/<agent>.json; only its "model" and "effort" keys are changed. Deterministic, no network.
+Each agent is a JSON file DIR/<agent>.json; a name can have spaces or accents, but not a slash or a dot at the start. Only its "model" and "effort" keys are changed. Deterministic, no network.
+Both must be text: a null or a number in any profile makes the whole profiles file invalid, for status too.
 apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1. If a write fails, for example
 on a full disk, it puts the old content of that file back, says which file it is and exits 1; the files written before it stay changed.
 """
-import argparse, json, re, sys
+import argparse, json, sys
 from pathlib import Path
 
 class Damaged(Exception):
@@ -40,10 +41,12 @@ def main():
     ap.add_argument("--profiles", required=True); ap.add_argument("--agents-dir", required=True)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
+    if sys.stdout and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")  # a name this console cannot show must not stop the work halfway
     if a.cmd == "apply" and not a.name:
         ap.error("apply needs a profile NAME")
     try:
-        data = json.loads(Path(a.profiles).read_text(encoding="utf-8"))
+        data = json.loads(Path(a.profiles).read_text(encoding="utf-8-sig"))
     except OSError as exc:
         sys.exit(f"cannot read profiles file: {exc}")
     except ValueError:
@@ -60,12 +63,14 @@ def main():
             extra = sorted(set(want) - {"model", "effort"})
             if extra:
                 sys.exit(f"invalid profiles file: {name}.{agent} may only set model and effort, not {', '.join(extra)}")
+            if not all(isinstance(v, str) for v in want.values()):
+                sys.exit(f"invalid profiles file: {name}.{agent}: model and effort must be text")
     d = Path(a.agents_dir)
     if not d.is_dir():
         sys.exit(f"agents dir not found: {d}")
     if a.cmd == "status":
         bad = 0
-        for agent_file in sorted(d.glob("*.json")):
+        for agent_file in sorted(d.glob("[!.]*.json")):  # not hidden files, such as the ._a.json macOS leaves on some disks
             try:
                 cur = json.loads(agent_file.read_text(encoding="utf-8"))
                 if not isinstance(cur, dict):
@@ -81,13 +86,19 @@ def main():
         sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
     changes, bad, planned = [], 0, {}  # planned: what each real file will hold; two agents can be links to the same one
     for agent, want in profiles[a.name].items():
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", agent) or ".." in agent:
-            print(f"skip (invalid agent name): {agent!r}"); continue
         f = d / f"{agent}.json"
-        if not f.exists():
-            print(f"skip (no file): {agent}"); continue
+        if not agent or agent.startswith(".") or f.name != f"{agent}.json":  # a path would leave the folder
+            print(f"skip (invalid agent name): {agent!r}"); continue
         try:
-            same = f.stat().st_dev, f.stat().st_ino
+            st = f.stat()  # not exists(): since Python 3.14 it also says no when the system cannot tell
+        except FileNotFoundError:
+            print(f"skip (no file): {agent}"); continue
+        except ValueError:  # no file can have that name: a null character, half an emoji
+            print(f"skip (invalid agent name): {agent!r}"); continue
+        except OSError as exc:
+            print(f"{agent}: cannot read ({exc.strerror})", file=sys.stderr); bad += 1; continue
+        try:
+            same = st.st_dev, st.st_ino
             cur = planned[same] if same in planned else json.loads(f.read_text(encoding="utf-8"))
             if not isinstance(cur, dict):
                 raise ValueError("not a JSON object")

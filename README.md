@@ -6,7 +6,7 @@ Three small command-line tools for people who run agents or other long jobs on t
 
 They are not a sandbox: a command started with `bounded-run` keeps all your user's permissions.
 
-> **Known problem (22 December 2026):** `bounded-run --log` can erase your own file. If `--log` names a file that the command uses, for example `bounded-run --log deploy.sh -- bash deploy.sh`, that file is emptied before the command starts and its content is lost. It happens in every version since v0.1.0. Until this notice is gone, give `--log` the name of a new file, or leave it out: the log then goes to a temporary file.
+> **If you use v0.1.0, you can lose a file:** its `bounded-run --log` empties the file it names, even when the command uses it, as in `bounded-run --log deploy.sh -- bash deploy.sh`. On `main` it refuses to run if that file is the command, one of its arguments or its standard input. It cannot see a file named inside a longer text, as in `sh -c "cat data.txt"`, or one the command opens on its own: that file is still emptied. In any version, the safe choice is to give `--log` the name of a new file.
 
 | Tool | What it does |
 | --- | --- |
@@ -49,7 +49,9 @@ mem-gate --min-free-pct 20 --max-swap-mb 1024 && ./launch-workers.sh
 profile-switch apply economy --profiles examples/profiles.example.json --agents-dir ./agents --dry
 ```
 
-`npm test`, `./launch-workers.sh` and `./agents` stand for your own command, script and agents folder (none is in this repository). `profile-switch` expects one JSON file per agent, `<agents-dir>/<agent>.json` (for example `agents/reviewer.json`), and changes only its `model` and `effort`; agents without a `.json` file are skipped, and a missing folder is an error.
+`npm test`, `./launch-workers.sh` and `./agents` stand for your own command, script and agents folder (none is in this repository). `profile-switch` expects one JSON file per agent, `<agents-dir>/<agent>.json` (for example `agents/reviewer.json`), and changes only its `model` and `effort`; an agent name can have spaces or accents, but one with a slash or a dot at the start is skipped; agents without a `.json` file are skipped, and a missing folder is an error.
+
+`bounded-run --log test -- npm test` works once and is refused the next time, because `test` is then a file and also an argument: use a name like `test.log`.
 
 ## Tests
 

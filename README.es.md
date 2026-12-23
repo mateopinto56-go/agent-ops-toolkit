@@ -6,7 +6,7 @@ Tres herramientas pequeñas de línea de comandos para quien ejecuta agentes u o
 
 No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permisos de tu usuario.
 
-> **Problema conocido (22 de diciembre de 2026):** `bounded-run --log` puede borrar el contenido de un archivo tuyo. Si `--log` nombra un archivo que usa el comando, por ejemplo `bounded-run --log deploy.sh -- bash deploy.sh`, ese archivo se vacía antes de empezar y se pierde lo que tenía. Pasa en todas las versiones desde la v0.1.0. Mientras siga este aviso, da a `--log` el nombre de un archivo nuevo o no lo pongas: el registro va entonces a un archivo temporal.
+> **Si usas la v0.1.0, puedes perder un archivo:** su `bounded-run --log` vacía el archivo que nombra, aunque lo use el comando, como en `bounded-run --log deploy.sh -- bash deploy.sh`. En `main` se niega a arrancar si ese archivo es el comando, uno de sus argumentos o su entrada estándar. No ve un archivo nombrado dentro de un texto más largo, como en `sh -c "cat data.txt"`, ni uno que el comando abra por su cuenta: ese se sigue vaciando. En cualquier versión, lo seguro es dar a `--log` el nombre de un archivo nuevo.
 
 | Herramienta | Qué hace |
 | --- | --- |
@@ -49,7 +49,9 @@ mem-gate --min-free-pct 20 --max-swap-mb 1024 && ./launch-workers.sh
 profile-switch apply economy --profiles examples/profiles.example.json --agents-dir ./agents --dry
 ```
 
-`npm test`, `./launch-workers.sh` y `./agents` representan tu propia orden, tu script y tu carpeta de agentes (ninguno está en este repositorio). `profile-switch` espera un archivo JSON por agente, `<agents-dir>/<agente>.json` (por ejemplo `agents/reviewer.json`), y solo cambia sus claves `model` y `effort`; los agentes sin archivo `.json` se omiten, y si la carpeta no existe es un error.
+`npm test`, `./launch-workers.sh` y `./agents` representan tu propia orden, tu script y tu carpeta de agentes (ninguno está en este repositorio). `profile-switch` espera un archivo JSON por agente, `<agents-dir>/<agente>.json` (por ejemplo `agents/reviewer.json`), y solo cambia sus claves `model` y `effort`; el nombre de un agente puede llevar espacios o tildes, pero si lleva una barra o empieza por punto se omite; los agentes sin archivo `.json` se omiten, y si la carpeta no existe es un error.
+
+`bounded-run --log test -- npm test` funciona una vez y la siguiente se rechaza, porque `test` ya es un archivo y también un argumento: usa un nombre como `test.log`.
 
 ## Pruebas
 

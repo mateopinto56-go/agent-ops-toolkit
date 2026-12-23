@@ -5,10 +5,13 @@
 
 --timeout is in seconds (inf: no limit). Prints the last --tail bytes of output, then a line 'exit=<code> log=<file>'. Exit code is the command's
 (128+N if it died from signal N, or if bounded-run itself got SIGTERM/SIGINT/SIGHUP
-and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed).
+and killed the command's process group; with nohup, SIGHUP stays ignored), 127 if the command cannot be started (missing, permission denied, not executable), or 124 on timeout (the whole process group is killed,
+except processes of another user, as with sudo; if none of the group can be killed, it is said on stderr).
+--log starts the file again if it exists. If it is the command itself, one of its arguments (also as --option=FILE) or its standard input, nothing runs and it exits 2.
+A file named inside a longer text, or opened by the command on its own, is not seen and is emptied.
 Truncated console output proves nothing: check the exit code.
 """
-import argparse, os, signal, subprocess, sys, tempfile
+import argparse, os, shutil, signal, subprocess, sys, tempfile, time
 
 def seconds(text):
     value = float(text)
@@ -16,11 +19,16 @@ def seconds(text):
         raise argparse.ArgumentTypeError(f"must be a number of seconds, 0 or more (got {text})")
     return value
 
-class Stopped(Exception):
-    pass
-
-def stop(signum, _frame):
-    raise Stopped(signum)
+def kill_group(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except PermissionError as exc:  # it runs as another user, as with sudo; or, on macOS, it has just ended
+        try:
+            p.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            print(f"bounded-run: cannot kill process group {p.pid} ({exc.strerror}); the command is still running", file=sys.stderr)
+            return
+    p.wait()
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -36,6 +44,12 @@ def main():
         ap.error("--tail must be >= 0")
     if a.log:
         log = a.log
+        if os.path.isfile(log):  # opening it empties it: never one that the command is about to read
+            found = shutil.which(cmd[0])
+            program = [found] if found else [cmd[0], shutil.which(cmd[0], os.F_OK) or ""]  # it cannot start, but its file is not to be emptied either
+            for used in (0, *program, *cmd[1:], *(c.partition("=")[2] for c in cmd[1:])):  # 0: standard input
+                if os.path.exists(used) and os.path.samefile(used, log):
+                    ap.error(f"--log {log} is the same file as {used or 'standard input'}, which the command uses, and would be emptied: choose another file")
     else:
         fd, log = tempfile.mkstemp(prefix="bounded-run-", suffix=".log")
         os.close(fd)
@@ -43,6 +57,10 @@ def main():
         fh = open(log, "wb")
     except OSError as exc:
         ap.error(f"cannot open log file: {exc}")
+    stopped, before = [], {}  # the handler only takes note: an exception inside Popen.wait can leave its lock taken, and then it waits forever
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        if signal.getsignal(s) != signal.SIG_IGN:  # nohup
+            before[s] = signal.signal(s, lambda signum, _frame: stopped.append(signum))
     with fh:
         try:
             p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
@@ -50,22 +68,27 @@ def main():
             print(f"bounded-run: {exc}", file=sys.stderr)
             code = 127
         else:
-            for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-                if signal.getsignal(s) != signal.SIG_IGN:  # nohup
-                    signal.signal(s, stop)
-            try:
-                code = p.wait(timeout=a.timeout)
-                if code < 0:
-                    code = 128 - code
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 124
-            except Stopped as exc:
-                os.killpg(p.pid, signal.SIGKILL); p.wait(); code = 128 + exc.args[0]
+            end = time.monotonic() + a.timeout; code = None
+            while code is None:
+                left = end - time.monotonic()
+                try:
+                    code = p.wait(timeout=max(0, min(0.05, left)))
+                    if code < 0:
+                        code = 128 - code
+                except subprocess.TimeoutExpired:
+                    if stopped or left <= 0:
+                        kill_group(p); code = 128 + stopped[0] if stopped else 124
+    for s in before:
+        signal.signal(s, before[s])  # the command is over: from here a signal ends bounded-run as usual
+    if sys.stdout and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="replace")  # a character this console cannot show must not hide the exit code
     with open(log, "rb") as fh:
-        data = fh.read()
-    if len(data) > a.tail:
-        sys.stdout.write(f"[... {len(data) - a.tail} bytes omitted, see log ...]\n")
-    sys.stdout.write(data[-a.tail:].decode(errors="replace") if a.tail else "")
+        size = fh.seek(0, os.SEEK_END); shown = min(size, a.tail)
+        fh.seek(size - shown)
+        data = fh.read(shown)
+    if size > shown:
+        print(f"[... {size - shown} bytes omitted, see log ...]")
+    print(data.decode(errors="replace"), end="")  # print, not write: with standard output closed it does nothing
     print(f"\nexit={code} log={log}")
     return code
 
