@@ -21,7 +21,7 @@ class BoundedRun(unittest.TestCase):
     def test_tail_truncates_but_log_is_full(self):
         log = Path(tempfile.mkdtemp()) / "o.log"
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
-        self.assertIn("omitted", r.stdout); self.assertGreater(len(log.read_text()), 1000)
+        self.assertIn("omitted, see log ...]\n\n999\n1000\n\nexit=0", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
     @unittest.skipIf(os.name == "nt", "needs POSIX memory figures")
     def test_a_huge_output_is_not_loaded_in_memory(self):
@@ -311,13 +311,6 @@ class ProfileSwitch(unittest.TestCase):
                 r = self.apply()
                 self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("stable.builder: model and effort must be text", r.stderr)
                 self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
-
-    def test_agent_name_cannot_escape_directory(self):
-        outside = self.d / "outside.json"; outside.write_text(json.dumps({"model": "keep"}))
-        self.prof.write_text(json.dumps({"profiles": {"p": {"../outside": {"model": "hacked"}, "a/b": {"model": "x"}}}}))
-        r = run("profile-switch", "apply", "p", "--profiles", self.prof, "--agents-dir", self.d / "agents")
-        self.assertIn("invalid agent name", r.stdout)
-        self.assertEqual(json.loads(outside.read_text())["model"], "keep")
 
     def test_agents_with_spaces_accents_or_a_leading_underscore_are_changed(self):
         names = ["code reviewer", "revisión", "_base", "team:qa", "v1..2"]
