@@ -66,9 +66,15 @@ class BoundedRun(unittest.TestCase):
                 r = run("bounded-run", "--timeout", value, "--", "sh", "-c", "sleep 0.2; exit 3")
                 self.assertEqual(r.returncode, 3, r.stderr)
 
-    def test_help_says_the_default_limits(self):
+    def test_default_limits_are_the_ones_in_the_help(self):
         out = run("bounded-run", "--help").stdout
         self.assertIn("--timeout 600", out); self.assertIn("--tail 4000", out)
+        self.assertIn("[... 1 bytes omitted", run("bounded-run", "--", "head", "-c", "4001", "/dev/zero").stdout)
+        m = load("bounded-run"); clock = iter([0, 599.9, 600, 10 ** 6])
+        with mock.patch.object(m.time, "monotonic", side_effect=clock), mock.patch.object(m.signal, "signal"), \
+             mock.patch.object(sys, "argv", ["bounded-run", "--", "sleep", "30"]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(m.main(), 124)
+        self.assertEqual(next(clock, None), 10 ** 6)  # stopped at 600, not later
 
     def test_a_console_without_the_character_keeps_the_exit_code(self):
         r = run("bounded-run", "--", "sh", "-c", r"printf '\342\234\223 fine'; exit 3", env={"PYTHONIOENCODING": "latin-1"})
