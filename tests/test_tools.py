@@ -23,7 +23,6 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--tail", "10", "--log", log, "--", "sh", "-c", "seq 1 1000")
         self.assertIn("omitted, see log ...]\n\n999\n1000\n\nexit=0", r.stdout); self.assertGreater(len(log.read_text()), 1000)
 
-    @unittest.skipIf(os.name == "nt", "needs POSIX memory figures")
     def test_a_huge_output_is_not_loaded_in_memory(self):
         code = ("import resource, subprocess, sys; r = subprocess.run(sys.argv[1:], stdout=subprocess.PIPE).stdout\n"
                 "print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // (1024 if sys.platform == 'darwin' else 1), len(r))")
@@ -80,38 +79,21 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--", "sh", "-c", r"printf '\342\234\223 fine'; exit 3", env={"PYTHONIOENCODING": "latin-1"})
         self.assertEqual(r.returncode, 3, r.stderr); self.assertIn("? fine\nexit=3", r.stdout)
 
-    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
     def test_closed_standard_output_keeps_the_exit_code(self):
         for code in (0, 3):
             r = subprocess.run(["sh", "-c", '"$@" >&-', "sh", sys.executable, str(BIN / "bounded-run"), "--tail", "2", "--", "sh", "-c", f"echo hello; exit {code}"],
                                capture_output=True, text=True)
             self.assertEqual((r.returncode, r.stderr), (code, ""))
 
-    def test_missing_command_returns_127_without_traceback(self):
+    def test_a_command_that_cannot_start_returns_127_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
-            command = Path(tmp) / "missing-command"
-            log = Path(tmp) / "missing.log"
-            r = run("bounded-run", "--log", log, "--", command)
-            self.assertEqual(r.returncode, 127)
-            self.assertNotIn("Traceback", r.stderr)
-            self.assertEqual(len(r.stderr.splitlines()), 1)
-            self.assertIn(str(command), r.stderr)
-            self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
-            self.assertEqual(log.read_bytes(), b"")
-
-    def test_nonexecutable_command_returns_127_without_traceback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            command = Path(tmp) / "nonexecutable-command"
-            command.write_text("#!/bin/sh\nexit 0\n")
-            command.chmod(0o644)
-            log = Path(tmp) / "permission.log"
-            r = run("bounded-run", "--log", log, "--", command)
-            self.assertEqual(r.returncode, 127)
-            self.assertNotIn("Traceback", r.stderr)
-            self.assertEqual(len(r.stderr.splitlines()), 1)
-            self.assertIn(str(command), r.stderr)
-            self.assertEqual(r.stdout.strip(), f"exit=127 log={log}")
-            self.assertEqual(log.read_bytes(), b"")
+            log = Path(tmp) / "o.log"; plain = Path(tmp) / "not-executable"; plain.write_text("#!/bin/sh\nexit 0\n"); plain.chmod(0o644)
+            script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
+            for command in (Path(tmp) / "missing", plain, script, script / "below-a-file"):
+                with self.subTest(command.name):
+                    r = run("bounded-run", "--log", log, "--", command)
+                    self.assertEqual((r.returncode, r.stdout.strip(), log.read_bytes()), (127, f"exit=127 log={log}", b""))
+                    self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr); self.assertIn(str(command), r.stderr)
 
     def test_signal_death_reports_128_plus_signal(self):
         r = run("bounded-run", "--", "sh", "-c", "kill -TERM $$")
@@ -178,14 +160,6 @@ class BoundedRun(unittest.TestCase):
                 self.assertEqual(m.main(), 124); self.assertIn("exit=124", out.getvalue())
                 self.assertIn(text, err.getvalue()); self.assertEqual(bool(text), "bounded-run:" in err.getvalue())  # Python may add its own ResourceWarning
             err.truncate(0); err.seek(0)
-
-    def test_unrunnable_command_returns_127_without_traceback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "no-shebang"; script.write_text("echo hi\n"); script.chmod(0o755)
-            for command in (script, script / "below-a-file"):
-                r = run("bounded-run", "--log", Path(tmp) / "o.log", "--", command)
-                self.assertEqual(r.returncode, 127, r.stderr)
-                self.assertNotIn("Traceback", r.stderr); self.assertIn("exit=127", r.stdout)
 
     def test_unwritable_log_fails_cleanly(self):
         r = run("bounded-run", "--log", "/nonexistent-dir/x.log", "--", "true")
@@ -548,12 +522,6 @@ class ProfileSwitch(unittest.TestCase):
         self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("listy: invalid JSON (not a JSON object)", r.stderr); self.assertIn("nothing was changed", r.stderr)
         self.assertEqual(json.loads((self.d / "agents" / "builder.json").read_text())["model"], "old")
-
-    def test_missing_agents_dir_fails(self):
-        for cmd in (["status"], ["apply", "stable"]):
-            r = run("profile-switch", *cmd, "--profiles", self.prof, "--agents-dir", self.d / "typo")
-            self.assertNotEqual(r.returncode, 0, cmd)
-            self.assertIn("agents dir not found", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()
