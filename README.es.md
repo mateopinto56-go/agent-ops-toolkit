@@ -6,6 +6,16 @@ Tres herramientas pequeñas de línea de comandos para quien ejecuta agentes u o
 
 No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permisos de tu usuario.
 
+## Pruébalo con una sola orden
+
+```sh
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-toolkit/v0.2.0/bin/bounded-run --timeout 1 -- sleep 5
+```
+
+Corta `sleep 5` al cabo de un segundo y sale con 124. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
+
+![Terminal: bounded-run corta al segundo una orden de cinco segundos, salida 124](docs/demo.gif)
+
 > **Si usas la v0.1.0, puedes perder un archivo:** su `bounded-run --log` vacía el archivo que nombra, aunque lo use el comando, como en `bounded-run --log deploy.sh -- bash deploy.sh`. En `main` se niega a arrancar si ese archivo es el comando, uno de sus argumentos o su entrada estándar. No ve un archivo nombrado dentro de un texto más largo, como en `sh -c "cat data.txt"`, ni uno que el comando abra por su cuenta: ese se sigue vaciando. En cualquier versión, lo seguro es dar a `--log` el nombre de un archivo nuevo.
 
 | Herramienta | Qué hace |
