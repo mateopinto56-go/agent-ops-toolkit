@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Check that every item of a list has its output file, and name the ones that do not."""
+import argparse
+import json
+import os
+import sys
+
+
+def stem(path):
+    return os.path.splitext(os.path.basename(path.replace("\\", "/")))[0]
+
+
+def read_items(path):
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    if path.lower().endswith(".json"):
+        items = json.loads(text)
+        if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+            raise ValueError("a JSON list must contain only strings")
+    else:
+        items = text.splitlines()
+    items = [i.strip() for i in items if i.strip()]
+    if not items:
+        raise ValueError("the list is empty")
+    seen = {}
+    for item in items:
+        name = stem(item)
+        if name in seen and seen[name] != item:
+            raise ValueError(f"{seen[name]!r} and {item!r} would have the same output name, {name!r}")
+        seen[name] = item
+    return seen
+
+
+def stop(error):
+    raise error
+
+
+def outputs(folder, suffix, ext):
+    """Two sets of names: files with content, and empty files."""
+    full, empty = set(), set()
+    for base, _, files in os.walk(folder, onerror=stop):
+        for f in files:
+            name, e = os.path.splitext(f)
+            if (ext and e != ext) or not name.endswith(suffix):
+                continue
+            size = os.stat(os.path.join(base, f)).st_size
+            (full if size else empty).add(name[: len(name) - len(suffix)])
+    return full, empty - full
+
+
+def main():
+    p = argparse.ArgumentParser(prog="n-of-n", description=__doc__)
+    p.add_argument("list", help="text file with one item per line, or a .json file with a list of strings")
+    p.add_argument("folder", help="folder with the output files, searched with its subfolders")
+    p.add_argument("--ext", default="", help="count only outputs with this extension, for example .json")
+    p.add_argument("--suffix", default="", help="text that outputs add to the name, for example -summary")
+    a = p.parse_args()
+    if a.ext and not a.ext.startswith("."):
+        a.ext = "." + a.ext
+    try:
+        items = read_items(a.list)
+        full, empty = outputs(a.folder, a.suffix, a.ext)
+    except (OSError, ValueError) as e:
+        print(f"n-of-n: {e}", file=sys.stderr)
+        return 2
+    missing = [n for n in items if n not in full]
+    for n in missing:
+        print(f"{'empty' if n in empty else 'missing'}: {items[n]}")
+    print(f"{len(items) - len(missing)} of {len(items)}")
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

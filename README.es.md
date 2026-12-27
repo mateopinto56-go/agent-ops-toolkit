@@ -63,6 +63,10 @@ profile-switch apply economy --profiles examples/profiles.example.json --agents-
 
 `bounded-run --log test -- npm test` funciona una vez y la siguiente se rechaza, porque `test` ya es un archivo y también un argumento: usa un nombre como `test.log`.
 
+## También en este repositorio
+
+- [`n-of-n`](tools/n-of-n/README.es.md): compara una lista con una carpeta de resultados y dice cuáles faltan o están vacíos.
+
 ## Pruebas
 
 ```sh
