@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## [v0.3.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.3.0) - 2026-12-30
 
 - New: [`n-of-n`](tools/n-of-n/README.md) compares a list of items with a folder of results, and names the ones that are missing or empty.
 

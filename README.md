@@ -9,7 +9,7 @@ They are not a sandbox: a command started with `bounded-run` keeps all your user
 ## Try it with one command
 
 ```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-toolkit/v0.2.0/bin/bounded-run --timeout 1 -- sleep 5
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-toolkit/v0.3.0/bin/bounded-run --timeout 1 -- sleep 5
 ```
 
 This stops `sleep 5` after one second and exits with 124. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
