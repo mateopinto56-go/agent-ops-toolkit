@@ -39,7 +39,7 @@ Códigos de salida: `0` está todo, `1` falta algo o está vacío, `2` no se pud
 ## Pruebas
 
 ```sh
-bash tests/run.sh
+bash n-of-n/tests/run.sh
 ```
 
 MIT, ver [LICENSE](../../LICENSE).

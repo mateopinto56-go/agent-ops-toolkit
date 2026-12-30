@@ -39,7 +39,7 @@ Exit codes: `0` everything is there, `1` something is missing or empty, `2` the 
 ## Tests
 
 ```sh
-bash tests/run.sh
+bash n-of-n/tests/run.sh
 ```
 
 MIT, see [LICENSE](../../LICENSE).
