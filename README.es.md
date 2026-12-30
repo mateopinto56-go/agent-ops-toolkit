@@ -9,7 +9,7 @@ No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permiso
 ## Pruébalo con una sola orden
 
 ```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-toolkit/v0.2.0/bin/bounded-run --timeout 1 -- sleep 5
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-toolkit/v0.3.0/bin/bounded-run --timeout 1 -- sleep 5
 ```
 
 Corta `sleep 5` al cabo de un segundo y sale con 124. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.

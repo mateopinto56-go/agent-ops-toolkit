@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## [v0.3.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.3.0) - 2026-12-30
+
+- New: [`n-of-n`](tools/n-of-n/README.md) compares a list of items with a folder of results, and names the ones that are missing or empty.
+
 ## [v0.2.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.2.0) - 2026-12-23
 
 Fixes `bounded-run --log`, which in v0.1.0 could empty the script or the data file that the command was about to use, and a false `OK` from `mem-gate` on some Macs. **Some exit codes change, and a profile may now set only `model` and `effort`, as text.**
