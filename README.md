@@ -14,7 +14,9 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-t
 
 This stops `sleep 5` after one second and exits with 124. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
 
-![Terminal: bounded-run stops a five-second command after one second, exit 124](docs/demo.gif)
+![Terminal: bounded-run stops a five-second command after one second, exit 124. mem-gate says PRESSURE, free=22.9% swap=8114MB, and the heavy job does not start](docs/demo.gif)
+
+The second command in the recording is `mem-gate && ./heavy-job`: the machine had 8114 MB in swap, over the default limit of 2048, so `heavy-job` did not start.
 
 > **If you use v0.1.0, you can lose a file:** its `bounded-run --log` empties the file it names, even when the command uses it, as in `bounded-run --log deploy.sh -- bash deploy.sh`. On `main` it refuses to run if that file is the command, one of its arguments or its standard input. It cannot see a file named inside a longer text, as in `sh -c "cat data.txt"`, or one the command opens on its own: that file is still emptied. In any version, the safe choice is to give `--log` the name of a new file.
 
