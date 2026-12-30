@@ -14,9 +14,9 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/agent-ops-t
 
 Corta `sleep 5` al cabo de un segundo y sale con 124. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
 
-![Terminal: bounded-run corta al segundo una orden de cinco segundos, salida 124. mem-gate dice PRESSURE, con un 22,9 % de memoria libre, y el trabajo pesado no arranca](docs/demo.gif)
+![Terminal: bounded-run corta al segundo una orden de cinco segundos, salida 124. mem-gate dice PRESSURE, free=22.9% swap=8114MB, y el trabajo pesado no arranca](docs/demo.gif)
 
-La segunda orden de la grabación es `mem-gate && ./heavy-job`: a la máquina le faltaba memoria y `heavy-job` no arrancó.
+La segunda orden de la grabación es `mem-gate && ./heavy-job`: la máquina tenía 8114 MB en swap, más de los 2048 que admite por defecto, y `heavy-job` no arrancó.
 
 > **Si usas la v0.1.0, puedes perder un archivo:** su `bounded-run --log` vacía el archivo que nombra, aunque lo use el comando, como en `bounded-run --log deploy.sh -- bash deploy.sh`. En `main` se niega a arrancar si ese archivo es el comando, uno de sus argumentos o su entrada estándar. No ve un archivo nombrado dentro de un texto más largo, como en `sh -c "cat data.txt"`, ni uno que el comando abra por su cuenta: ese se sigue vaciando. En cualquier versión, lo seguro es dar a `--log` el nombre de un archivo nuevo.
 
