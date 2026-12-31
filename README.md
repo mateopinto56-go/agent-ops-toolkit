@@ -2,7 +2,7 @@ English | [Español](README.es.md)
 
 # agent-ops-toolkit
 
-Three small command-line tools for people who run agents or other long jobs on their own machine. They stop a command that takes too long, check free memory before a heavy job starts, and change the model of many agents at once.
+Four small command-line tools for people who run agents or other long jobs on their own machine. They stop a command that takes too long, check free memory before a heavy job starts, change the model of many agents at once, and name what is missing from a list of results.
 
 They are not a sandbox: a command started with `bounded-run` keeps all your user's permissions.
 
