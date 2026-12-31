@@ -34,11 +34,11 @@ With [uv](https://docs.astral.sh/uv/), one command puts `bounded-run`, `mem-gate
 uv tool install git+https://github.com/mateopinto56-go/agent-ops-toolkit
 ```
 
-`uv tool uninstall agent-ops-toolkit` removes them. Or from a clone:
+If uv warns that its folder is not on your PATH, run `uv tool update-shell` and open a new terminal. `uv tool uninstall agent-ops-toolkit` removes the tools. Or from a clone:
 
 ```sh
 git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-ops-toolkit && chmod +x bin/*
-export PATH="$PWD/bin:$PATH"
+export PATH="$PWD/bin:$PWD/tools/n-of-n/bin:$PATH"
 ```
 
 Python 3.8+. Standard library only.
