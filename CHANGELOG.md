@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## [v0.5.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.5.0) - 2026-12-31
+## [v0.5.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.5.0) - 2027-01-01
 
 - New: when `mem-gate` ends with 1 because of a limit, its line says which one: `PRESSURE: free=22.9% swap=8114MB (swap is over 2048MB)`. The start of the line and the exit codes do not change.
 - `n-of-n` said that a result was missing when its name had an accent stored in another way: `ñ` can be one character or two, and a list typed by hand and a file that comes from another computer may not agree. Now both count as the same name, also in `--suffix`.
