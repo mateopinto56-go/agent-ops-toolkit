@@ -51,6 +51,9 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
 
+    def test_a_limit_of_zero_seconds_is_accepted(self):
+        self.assertEqual(run("bounded-run", "--timeout", "0", "--", "sleep", "30").returncode, 124)
+
     def test_bad_timeout_is_a_usage_error_and_nothing_runs(self):
         marker = Path(tempfile.mkdtemp()) / "ran"
         for bad in ("nan", "-1"):
@@ -216,6 +219,13 @@ class MemGate(unittest.TestCase):
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
 
+    def test_default_limits_are_the_ones_in_the_help(self):
+        """15% free and 2048 MB of swap: exactly there it is still OK, and one step further it is not."""
+        for free, swap, code in (("15", "2048", 0), ("14.9", "2048", 1), ("15", "2048.5", 1)):
+            with self.subTest(free=free, swap=swap):
+                r = run("mem-gate", env={"MEM_GATE_FREE_PCT": free, "MEM_GATE_SWAP_MB": swap})
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+
     def test_swap_override_works_on_its_own(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("MEM_GATE_")}
         r = subprocess.run([sys.executable, str(BIN / "mem-gate"), "--min-free-pct", "0", "--max-swap-mb", "100"],
@@ -276,6 +286,7 @@ class ProfileSwitch(unittest.TestCase):
         cur = json.loads((self.d / "agents" / "builder.json").read_text())
         self.assertEqual((cur["model"], cur["effort"], cur["prompt"]), ("new/x", "high", "keep me"))
         self.assertIn("matches=stable", run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents").stdout)
+        self.assertEqual((self.d / "agents" / "builder.json").read_text(), '{\n  "model": "new/x",\n  "effort": "high",\n  "prompt": "keep me"\n}\n')
 
     def test_profile_cannot_set_keys_other_than_model_and_effort(self):
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x", "prompt": "replaced"}}}}))
