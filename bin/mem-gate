@@ -2,6 +2,7 @@
 """mem-gate: exit 0 when the machine has room for heavy work, 1 under memory pressure.
 
   mem-gate [--min-free-pct 15] [--max-swap-mb 2048]
+Prints one line with both readings and, under pressure, which limit was passed.
 Reads macOS (vm_stat, sysctl) or Linux (/proc/meminfo). For tests, MEM_GATE_FREE_PCT and MEM_GATE_SWAP_MB override readings;
 with only MEM_GATE_FREE_PCT set, swap counts as 0.
 Use it before launching parallel jobs:  mem-gate && start-heavy-job
@@ -43,9 +44,11 @@ def main():
     ap.add_argument("--max-swap-mb", type=float, default=2048)
     a = ap.parse_args()
     free, swap = read_metrics()
-    ok = free >= a.min_free_pct and swap <= a.max_swap_mb
-    print(f"{'OK' if ok else 'PRESSURE'}: free={free:.1f}% swap={swap:.0f}MB")
-    return 0 if ok else 1
+    why = [] if free >= a.min_free_pct else [f"free is under {a.min_free_pct:.10g}%"]
+    if not swap <= a.max_swap_mb:
+        why.append(f"swap is over {a.max_swap_mb:.10g}MB")
+    print(f"{'PRESSURE' if why else 'OK'}: free={free:.1f}% swap={swap:.0f}MB" + (f" ({', '.join(why)})" if why else ""))
+    return 1 if why else 0
 
 if __name__ == "__main__":
     sys.exit(main())

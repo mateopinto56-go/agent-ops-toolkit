@@ -3,7 +3,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
+from unittest import mock
 
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "n-of-n")
 
@@ -65,6 +67,30 @@ class Test(unittest.TestCase):
     def test_json_list(self):
         self.put("out/one.json")
         self.assertEqual(self.run_it(items=json.dumps(["one.mp4"]), name="list.json")[1], ["1 of 1"])
+
+    def test_an_accent_can_be_one_character_or_two(self):
+        one, two = (unicodedata.normalize(form, "cañón") for form in ("NFC", "NFD"))
+        self.assertNotEqual(one, two)
+        for listed, written in ((one, two), (two, one)):
+            name = f"{written}-{written}.json"
+            self.put(f"out/{name}")
+            self.assertEqual(self.run_it(f"--suffix=-{listed}", items=f"{listed}.mp4\n")[1], ["1 of 1"])
+            os.replace(os.path.join(self.d, "out", name), os.path.join(self.d, "other.json"))
+
+    def test_a_console_without_the_character_still_gets_the_whole_list(self):
+        with mock.patch.dict(os.environ, {"PYTHONIOENCODING": "latin-1"}):
+            code, out, err = self.run_it(items="漢.mp4\ntwo.mov\n")
+        self.assertEqual((code, out, err), (1, ["missing: \\u6f22.mp4", "missing: two.mov", "0 of 2"], ""))
+
+    def test_a_reader_that_has_gone_keeps_the_exit_code(self):
+        self.put("out/one.json")
+        for items, code in (("one\n", 0), ("one\n" + "\n".join(f"item{i}" for i in range(20000)), 1)):
+            self.put("list.txt", items)
+            r, w = os.pipe()
+            os.close(r)
+            p = subprocess.run([sys.executable, BIN, "list.txt", "out"], cwd=self.d, stdout=w, stderr=subprocess.PIPE)
+            os.close(w)
+            self.assertEqual((p.returncode, p.stderr), (code, b""))
 
     def test_bad_input_is_not_a_pass(self):
         for name, items in (("l.txt", "\n"), ("l.json", "{}"), ("l.json", "[1]"), ("l.json", "[")):

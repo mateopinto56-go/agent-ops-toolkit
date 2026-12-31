@@ -10,6 +10,7 @@ except processes of another user, as with sudo; if none of the group can be kill
 --log starts the file again if it exists. If it is the command itself, one of its arguments (also as --option=FILE) or its standard input, nothing runs and it exits 2.
 A file named inside a longer text, or opened by the command on its own, is not seen and is emptied.
 Truncated console output proves nothing: check the exit code.
+Nothing is shown until the command ends. To follow it, pass --log FILE and run  tail -f FILE  in another terminal.
 """
 import argparse, os, shutil, signal, subprocess, sys, tempfile, time
 
@@ -86,10 +87,13 @@ def main():
         size = fh.seek(0, os.SEEK_END); shown = min(size, a.tail)
         fh.seek(size - shown)
         data = fh.read(shown)
-    if size > shown:
-        print(f"[... {size - shown} bytes omitted, see log ...]")
-    print(data.decode(errors="replace"), end="")  # print, not write: with standard output closed it does nothing
-    print(f"\nexit={code} log={log}")
+    try:
+        if size > shown:
+            print(f"[... {size - shown} bytes omitted, see log ...]")
+        print(data.decode(errors="replace"), end="")  # print, not write: with standard output closed it does nothing
+        print(f"\nexit={code} log={log}", flush=True)
+    except BrokenPipeError:  # nobody reads it any more, as after | head -1: that must not hide the exit code either
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     return code
 
 if __name__ == "__main__":
