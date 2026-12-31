@@ -28,6 +28,14 @@ La segunda orden de la grabación es `mem-gate && ./heavy-job`: la máquina ten�
 
 ## Instalación
 
+Con [uv](https://docs.astral.sh/uv/), una sola orden deja `bounded-run`, `mem-gate`, `profile-switch` y `n-of-n` en tu PATH:
+
+```sh
+uv tool install git+https://github.com/mateopinto56-go/agent-ops-toolkit
+```
+
+`uv tool uninstall agent-ops-toolkit` las quita. O desde una copia del repositorio:
+
 ```sh
 git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-ops-toolkit && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"

@@ -28,6 +28,14 @@ The second command in the recording is `mem-gate && ./heavy-job`: the machine ha
 
 ## Install
 
+With [uv](https://docs.astral.sh/uv/), one command puts `bounded-run`, `mem-gate`, `profile-switch` and `n-of-n` on your PATH:
+
+```sh
+uv tool install git+https://github.com/mateopinto56-go/agent-ops-toolkit
+```
+
+`uv tool uninstall agent-ops-toolkit` removes them. Or from a clone:
+
 ```sh
 git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-ops-toolkit && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"

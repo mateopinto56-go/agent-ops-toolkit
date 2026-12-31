@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-ops-toolkit"
+version = "0.4.0"
+description = "Stop a command that takes too long, check free memory before a heavy job, and change the model of many agents at once"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.8"
+
+[project.urls]
+Repository = "https://github.com/mateopinto56-go/agent-ops-toolkit"
+
+[tool.setuptools]
+packages = []
+script-files = ["bin/bounded-run", "bin/mem-gate", "bin/profile-switch", "tools/n-of-n/bin/n-of-n"]
