@@ -12,7 +12,10 @@ mkdir _site
 pandoc README.md --from=gfm-raw_html --to=html5 --standalone \
   --lua-filter=scripts/pages-links.lua --template=scripts/pages.html --metadata pagetitle="agent-ops-toolkit: timeouts and memory checks for AI agents" \
   --metadata canonical="https://mateopinto56-go.github.io/${source_url##*/}/" --metadata description="Three small command-line tools for AI agents and other long jobs: stop a command after a time limit, check free memory first, change models in bulk. Not a sandbox." \
+  --metadata image="$(curl -fsSL --max-time 20 "$source_url" | sed -n 's/.*<meta property="og:image" content="\([^"]*\)".*/\1/p' | head -1)" \
   --output=_site/index.html
+# Long commands scroll sideways: with the keyboard too.
+perl -pi -e 's/<pre(?=[\s>])/<pre tabindex="0"/g' _site/index.html
 # No active tags in the output.
 if grep -Eiq '<(script|iframe|object|embed)|<[a-z][^>]* on[a-z]+=' _site/index.html; then echo 'Active HTML in the output'; exit 1; fi
 grep -q '<main>' _site/index.html
