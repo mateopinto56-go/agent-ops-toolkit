@@ -2,7 +2,7 @@
 
 # agent-ops-toolkit
 
-Tres herramientas pequeñas de línea de comandos para quien ejecuta agentes u otros trabajos largos en su propia máquina. Cortan un comando que tarda demasiado, miran la memoria libre antes de empezar un trabajo pesado y cambian el modelo de muchos agentes a la vez.
+Cuatro herramientas pequeñas de línea de comandos para quien ejecuta agentes u otros trabajos largos en su propia máquina. Cortan un comando que tarda demasiado, miran la memoria libre antes de empezar un trabajo pesado, cambian el modelo de muchos agentes a la vez y dicen qué falta de una lista de resultados.
 
 No aíslan nada: un comando lanzado con `bounded-run` conserva todos los permisos de tu usuario.
 
