@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## [v0.4.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.4.0) - 2026-12-31
+
+- New: `uv tool install git+https://github.com/mateopinto56-go/agent-ops-toolkit` installs the four tools and puts them on your PATH. The tools themselves do not change.
+- From a clone, the line of the README puts `n-of-n` on your PATH too. It left it out.
+
 ## [v0.3.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.3.0) - 2026-12-30
 
 - New: [`n-of-n`](tools/n-of-n/README.md) compares a list of items with a folder of results, and names the ones that are missing or empty.

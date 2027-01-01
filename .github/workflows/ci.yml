@@ -19,3 +19,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: bash tests/run.sh
+      # the README says that a clone, and then one install command, leave the four tools on the PATH
+      - run: |
+          eval "$(grep -m1 '^export PATH=' README.md)"
+          for tool in bounded-run mem-gate profile-switch n-of-n; do command -v "$tool"; "$tool" --help > /dev/null; done
+      - run: |
+          python -m pip install -q .
+          cd "$RUNNER_TEMP"
+          for tool in bounded-run mem-gate profile-switch n-of-n; do command -v "$tool"; "$tool" --help > /dev/null; done
+          code=0; bounded-run --timeout 1 -- sleep 5 || code=$?
+          [ "$code" = 124 ]
