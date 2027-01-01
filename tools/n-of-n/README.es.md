@@ -17,6 +17,8 @@ git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-o
 n-of-n/bin/n-of-n lista.txt resultados/
 ```
 
+Si [instalaste las herramientas con uv](../../README.es.md#instalación), no hay que clonar nada: la orden es `n-of-n lista.txt resultados/`.
+
 `lista.txt` tiene un elemento por línea: un archivo, una ruta o cualquier nombre. También vale un `.json` con una lista de textos.
 
 Un elemento está hecho cuando la carpeta, o una carpeta dentro de ella, tiene un archivo con el mismo nombre y con contenido. La extensión no importa: `videos/uno.mp4` está hecho si existe `resultados/uno.json`.

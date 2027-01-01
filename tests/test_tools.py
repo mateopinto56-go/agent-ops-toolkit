@@ -7,6 +7,14 @@ BIN = Path(__file__).resolve().parent.parent / "bin"
 def run(tool, *a, env=None):
     return subprocess.run([sys.executable, str(BIN / tool), *map(str, a)], capture_output=True, text=True, env={**os.environ, **(env or {})})
 
+def nobody_reads(tool, *a):
+    """Run it with a standard output that nobody reads any more, as after | head -1."""
+    r, w = os.pipe(); os.close(r)
+    try:
+        return subprocess.run([sys.executable, str(BIN / tool), *map(str, a)], stdout=w, stderr=subprocess.PIPE, text=True)
+    finally:
+        os.close(w)
+
 def load(tool):
     loader = importlib.machinery.SourceFileLoader(tool.replace("-", "_"), str(BIN / tool))
     m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(m)
@@ -51,6 +59,9 @@ class BoundedRun(unittest.TestCase):
         r = run("bounded-run", "--timeout", "0.5", "--", "sleep", "30")
         self.assertEqual(r.returncode, 124)
 
+    def test_a_limit_of_zero_seconds_is_accepted(self):
+        self.assertEqual(run("bounded-run", "--timeout", "0", "--", "sleep", "30").returncode, 124)
+
     def test_bad_timeout_is_a_usage_error_and_nothing_runs(self):
         marker = Path(tempfile.mkdtemp()) / "ran"
         for bad in ("nan", "-1"):
@@ -83,6 +94,11 @@ class BoundedRun(unittest.TestCase):
         for code in (0, 3):
             r = subprocess.run(["sh", "-c", '"$@" >&-', "sh", sys.executable, str(BIN / "bounded-run"), "--tail", "2", "--", "sh", "-c", f"echo hello; exit {code}"],
                                capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stderr), (code, ""))
+
+    def test_a_reader_that_has_gone_keeps_the_exit_code(self):
+        for code in (0, 3):
+            r = nobody_reads("bounded-run", "--tail", "900000", "--", "sh", "-c", f"head -c 900000 /dev/zero; exit {code}")
             self.assertEqual((r.returncode, r.stderr), (code, ""))
 
     def test_a_command_that_cannot_start_returns_127_without_traceback(self):
@@ -216,6 +232,22 @@ class MemGate(unittest.TestCase):
     def test_swap_blocks(self):
         self.assertEqual(run("mem-gate", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "9000"}).returncode, 1)
 
+    def test_default_limits_are_the_ones_in_the_help(self):
+        """15% free and 2048 MB of swap: exactly there it is still OK, and one step further it is not."""
+        for free, swap, code in (("15", "2048", 0), ("14.9", "2048", 1), ("15", "2048.5", 1)):
+            with self.subTest(free=free, swap=swap):
+                r = run("mem-gate", env={"MEM_GATE_FREE_PCT": free, "MEM_GATE_SWAP_MB": swap})
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+
+    def test_it_says_which_limit_was_passed(self):
+        for free, swap, why in (("22.9", "8114", " (swap is over 2048MB)"), ("5", "0", " (free is under 15%)"),
+                                ("5", "8114", " (free is under 15%, swap is over 2048MB)"), ("40", "0", "")):
+            with self.subTest(free=free, swap=swap):
+                r = run("mem-gate", env={"MEM_GATE_FREE_PCT": free, "MEM_GATE_SWAP_MB": swap})
+                self.assertEqual(r.stdout, f"{'PRESSURE' if why else 'OK'}: free={float(free):.1f}% swap={swap}MB{why}\n")
+        r = run("mem-gate", "--max-swap-mb", "1234567", env={"MEM_GATE_FREE_PCT": "50", "MEM_GATE_SWAP_MB": "2000000"})
+        self.assertIn("(swap is over 1234567MB)", r.stdout)
+
     def test_swap_override_works_on_its_own(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("MEM_GATE_")}
         r = subprocess.run([sys.executable, str(BIN / "mem-gate"), "--min-free-pct", "0", "--max-swap-mb", "100"],
@@ -249,10 +281,10 @@ class MemGate(unittest.TestCase):
     def test_mac_swap_is_read_whatever_the_decimal_mark_of_the_language(self):
         for lang in ("C", "es_ES.UTF-8"):
             with self.subTest(lang):
-                self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "LC_ALL": lang}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
+                self.assertEqual(self.mac({"PATH": "/usr/bin:/usr/sbin", "LC_ALL": lang}), (1, "PRESSURE: free=50.0% swap=9000MB (swap is over 2048MB)\n"))
 
     def test_mac_finds_sysctl_with_the_short_path_of_cron(self):
-        self.assertEqual(self.mac({"PATH": "/usr/bin:/bin"}), (1, "PRESSURE: free=50.0% swap=9000MB\n"))
+        self.assertEqual(self.mac({"PATH": "/usr/bin:/bin"}), (1, "PRESSURE: free=50.0% swap=9000MB (swap is over 2048MB)\n"))
 
     def test_mac_swap_that_cannot_be_read_is_not_taken_as_zero(self):
         code, out = self.mac({"PATH": "/usr/bin:/usr/sbin"}, swap="")
@@ -276,6 +308,31 @@ class ProfileSwitch(unittest.TestCase):
         cur = json.loads((self.d / "agents" / "builder.json").read_text())
         self.assertEqual((cur["model"], cur["effort"], cur["prompt"]), ("new/x", "high", "keep me"))
         self.assertIn("matches=stable", run("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents").stdout)
+        self.assertEqual((self.d / "agents" / "builder.json").read_text(), '{\n  "model": "new/x",\n  "effort": "high",\n  "prompt": "keep me"\n}\n')
+
+    def test_a_reader_that_has_gone_does_not_leave_it_half_applied(self):
+        names = [f"agent{i}" for i in range(3)]
+        for n in names:
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        with mock.patch.dict(os.environ, {"PYTHONUNBUFFERED": "1"}):  # each line goes out at once, as with many agents
+            r = nobody_reads("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            self.assertEqual([json.loads((self.d / "agents" / f"{n}.json").read_text())["model"] for n in names], ["new/x"] * 3)
+            (self.d / "agents" / "zz.json").write_text("{bad")
+            r = nobody_reads("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
+            self.assertEqual((r.returncode, r.stderr), (1, ""))
+
+    def test_an_output_that_cannot_be_written_does_not_leave_it_half_applied(self):
+        names = [f"agent{i}" for i in range(3)]
+        for n in names:
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        with open(self.prof, "rb") as only_read:  # writing here fails, as it does on a full disk
+            r = subprocess.run([sys.executable, str(BIN / "profile-switch"), "apply", "stable", "--profiles", str(self.prof), "--agents-dir",
+                                str(self.d / "agents")], stdout=only_read, stderr=subprocess.PIPE, text=True)
+        self.assertEqual((r.returncode, r.stderr[:24]), (1, "cannot write the output "))
+        self.assertEqual([json.loads((self.d / "agents" / f"{n}.json").read_text())["model"] for n in names], ["new/x"] * 3)
 
     def test_profile_cannot_set_keys_other_than_model_and_effort(self):
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x", "prompt": "replaced"}}}}))

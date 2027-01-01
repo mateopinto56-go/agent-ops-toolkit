@@ -2,6 +2,16 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## [v0.5.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.5.0) - 2027-01-01
+
+- New: when `mem-gate` ends with 1 because of a limit, its line says which one: `PRESSURE: free=22.9% swap=8114MB (swap is over 2048MB)`. The start of the line and the exit codes do not change.
+- `n-of-n` said that a result was missing when its name had an accent stored in another way: `ñ` can be one character or two, and a list typed by hand and a file that comes from another computer may not agree. Now both count as the same name, also in `--suffix`.
+- When nobody reads the rest of the output (`| head -1`), `bounded-run`, `n-of-n` and `profile-switch` could print a traceback and change the exit code. Now `bounded-run` gives the code of the command, and the other two give the one they would give without the pipe.
+- For the same reason, `profile-switch apply` could stop with only some of the files changed, for example with `PYTHONUNBUFFERED=1`. Now it goes on to the end. If the disk of the output is full, it also finishes, says so and ends with 1.
+- `n-of-n` printed a traceback, and not the list, if the console could not show a character of a name. Now it writes that character as a code, such as `\u6f22`.
+- The help of `n-of-n` gave `-summary` as an example for `--suffix`, but `--suffix -summary` is an error. It now says `--suffix=-summary`.
+- README: an example of `profile-switch` that you can paste, how to follow the output of `bounded-run` while the command works, and `n-of-n` in the table with the other three tools.
+
 ## [v0.4.0](https://github.com/mateopinto56-go/agent-ops-toolkit/releases/tag/v0.4.0) - 2026-12-31
 
 - New: `uv tool install git+https://github.com/mateopinto56-go/agent-ops-toolkit` installs the four tools and puts them on your PATH. The tools themselves do not change.

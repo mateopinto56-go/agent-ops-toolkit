@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-ops-toolkit"
-version = "0.4.0"
-description = "Stop a command that takes too long, check free memory before a heavy job, and change the model of many agents at once"
+version = "0.5.0"
+description = "Stop a command that takes too long, check free memory before a heavy job, change the model of many agents at once, and name what is missing from a list of results"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.8"

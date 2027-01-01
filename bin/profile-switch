@@ -10,7 +10,7 @@ Both must be text: a null or a number in any profile makes the whole profiles fi
 apply reads every target file first: if one is invalid JSON, nothing is written and it exits 1. If a write fails, for example
 on a full disk, it puts the old content of that file back, says which file it is and exits 1; the files written before it stay changed.
 """
-import argparse, json, sys
+import argparse, json, os, sys
 from pathlib import Path
 
 class Damaged(Exception):
@@ -33,6 +33,17 @@ def replace_bytes(path, data):
                 if fh.read() != old:
                     raise Damaged(getattr(exc, "strerror", None) or repr(exc)) from exc
         raise
+
+def say(line):
+    """Print it. If it cannot be written, as after | head -1 or on a full disk, the work goes on: it must not stop with half of the files written."""
+    try:
+        print(line, flush=True)
+    except OSError as exc:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        if not isinstance(exc, BrokenPipeError):
+            say.error = exc.strerror
+
+say.error = None
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -76,11 +87,11 @@ def main():
                 if not isinstance(cur, dict):
                     raise ValueError("not a JSON object")
             except OSError as exc:
-                print(f"{agent_file.stem}: cannot read ({exc.strerror})"); bad += 1; continue
+                say(f"{agent_file.stem}: cannot read ({exc.strerror})"); bad += 1; continue
             except ValueError as exc:
-                print(f"{agent_file.stem}: invalid JSON ({exc})"); bad += 1; continue
+                say(f"{agent_file.stem}: invalid JSON ({exc})"); bad += 1; continue
             match = [n for n, p in profiles.items() if agent_file.stem in p and all(cur.get(k) == v for k, v in p[agent_file.stem].items())]
-            print(f"{agent_file.stem}: model={cur.get('model')} effort={cur.get('effort')} matches={','.join(match) or '-'}")
+            say(f"{agent_file.stem}: model={cur.get('model')} effort={cur.get('effort')} matches={','.join(match) or '-'}")
         return 1 if bad else 0
     if a.name not in profiles:
         sys.exit(f"unknown profile: {a.name} (available: {', '.join(sorted(profiles)) or 'none'})")
@@ -88,13 +99,13 @@ def main():
     for agent, want in profiles[a.name].items():
         f = d / f"{agent}.json"
         if not agent or agent.startswith(".") or f.name != f"{agent}.json":  # a path would leave the folder
-            print(f"skip (invalid agent name): {agent!r}"); continue
+            say(f"skip (invalid agent name): {agent!r}"); continue
         try:
             st = f.stat()  # not exists(): since Python 3.14 it also says no when the system cannot tell
         except FileNotFoundError:
-            print(f"skip (no file): {agent}"); continue
+            say(f"skip (no file): {agent}"); continue
         except ValueError:  # no file can have that name: a null character, half an emoji
-            print(f"skip (invalid agent name): {agent!r}"); continue
+            say(f"skip (invalid agent name): {agent!r}"); continue
         except OSError as exc:
             print(f"{agent}: cannot read ({exc.strerror})", file=sys.stderr); bad += 1; continue
         try:
@@ -120,9 +131,10 @@ def main():
                 sys.exit(f"{agent}: cannot write ({exc.strerror}); this file was not changed")
             except Damaged as exc:
                 sys.exit(f"{agent}: cannot write ({exc}) and its old content could not be put back: {f} is damaged, restore it from a copy")
-        print(f"{'would change' if a.dry else 'changed'}: {agent}")
-    print(f"{len(changes)} agent(s) {'would change' if a.dry else 'updated'}")
+        say(f"{'would change' if a.dry else 'changed'}: {agent}")
+    say(f"{len(changes)} agent(s) {'would change' if a.dry else 'updated'}")
     return 0
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.exit(f"cannot write the output ({say.error}); everything else was done" if say.error else code)

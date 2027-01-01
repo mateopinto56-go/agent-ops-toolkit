@@ -4,10 +4,16 @@ import argparse
 import json
 import os
 import sys
+import unicodedata
+
+
+def one_form(name):
+    """An accented letter can be one character or two, and a list and a folder do not always agree."""
+    return unicodedata.normalize("NFC", name)
 
 
 def stem(path):
-    return os.path.splitext(os.path.basename(path.replace("\\", "/")))[0]
+    return one_form(os.path.splitext(os.path.basename(path.replace("\\", "/")))[0])
 
 
 def read_items(path):
@@ -40,7 +46,7 @@ def outputs(folder, suffix, ext):
     full, empty = set(), set()
     for base, _, files in os.walk(folder, onerror=stop):
         for f in files:
-            name, e = os.path.splitext(f)
+            name, e = os.path.splitext(one_form(f))
             if (ext and e != ext) or not name.endswith(suffix):
                 continue
             size = os.stat(os.path.join(base, f)).st_size
@@ -53,20 +59,25 @@ def main():
     p.add_argument("list", help="text file with one item per line, or a .json file with a list of strings")
     p.add_argument("folder", help="folder with the output files, searched with its subfolders")
     p.add_argument("--ext", default="", help="count only outputs with this extension, for example .json")
-    p.add_argument("--suffix", default="", help="text that outputs add to the name, for example -summary")
+    p.add_argument("--suffix", default="", help="text that outputs add to the name, for example --suffix=-summary")
     a = p.parse_args()
     if a.ext and not a.ext.startswith("."):
         a.ext = "." + a.ext
     try:
         items = read_items(a.list)
-        full, empty = outputs(a.folder, a.suffix, a.ext)
+        full, empty = outputs(a.folder, one_form(a.suffix), one_form(a.ext))
     except (OSError, ValueError) as e:
         print(f"n-of-n: {e}", file=sys.stderr)
         return 2
     missing = [n for n in items if n not in full]
-    for n in missing:
-        print(f"{'empty' if n in empty else 'missing'}: {items[n]}")
-    print(f"{len(items) - len(missing)} of {len(items)}")
+    if sys.stdout and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")  # a name this console cannot show must not cut the list
+    try:
+        for n in missing:
+            print(f"{'empty' if n in empty else 'missing'}: {items[n]}")
+        print(f"{len(items) - len(missing)} of {len(items)}", flush=True)
+    except BrokenPipeError:  # nobody reads it any more, as after | head -1
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     return 1 if missing else 0
 
 

@@ -17,6 +17,8 @@ git clone https://github.com/mateopinto56-go/agent-ops-toolkit.git && cd agent-o
 n-of-n/bin/n-of-n list.txt results/
 ```
 
+If you [installed the toolkit with uv](../../README.md#install), there is nothing to clone: the command is `n-of-n list.txt results/`.
+
 `list.txt` has one item per line: a file name, a path or any name. A `.json` file with a list of strings also works.
 
 An item is done when the folder, or a folder inside it, has a file with the same name and content in it. The extension does not matter: `videos/one.mp4` is done when there is a `results/one.json`.
