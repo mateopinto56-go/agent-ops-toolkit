@@ -323,6 +323,17 @@ class ProfileSwitch(unittest.TestCase):
             r = nobody_reads("profile-switch", "status", "--profiles", self.prof, "--agents-dir", self.d / "agents")
             self.assertEqual((r.returncode, r.stderr), (1, ""))
 
+    def test_an_output_that_cannot_be_written_does_not_leave_it_half_applied(self):
+        names = [f"agent{i}" for i in range(3)]
+        for n in names:
+            (self.d / "agents" / f"{n}.json").write_text('{"model": "old"}')
+        self.prof.write_text(json.dumps({"profiles": {"stable": {n: {"model": "new/x"} for n in names}}}))
+        with open(self.prof, "rb") as only_read:  # writing here fails, as it does on a full disk
+            r = subprocess.run([sys.executable, str(BIN / "profile-switch"), "apply", "stable", "--profiles", str(self.prof), "--agents-dir",
+                                str(self.d / "agents")], stdout=only_read, stderr=subprocess.PIPE, text=True)
+        self.assertEqual((r.returncode, r.stderr[:24]), (1, "cannot write the output "))
+        self.assertEqual([json.loads((self.d / "agents" / f"{n}.json").read_text())["model"] for n in names], ["new/x"] * 3)
+
     def test_profile_cannot_set_keys_other_than_model_and_effort(self):
         self.prof.write_text(json.dumps({"profiles": {"stable": {"builder": {"model": "new/x", "prompt": "replaced"}}}}))
         r = run("profile-switch", "apply", "stable", "--profiles", self.prof, "--agents-dir", self.d / "agents")

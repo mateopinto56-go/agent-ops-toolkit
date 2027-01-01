@@ -75,6 +75,8 @@ class Test(unittest.TestCase):
             name = f"{written}-{written}.json"
             self.put(f"out/{name}")
             self.assertEqual(self.run_it(f"--suffix=-{listed}", items=f"{listed}.mp4\n")[1], ["1 of 1"])
+            self.put(f"out/one.{written}")
+            self.assertEqual(self.run_it("--ext", listed, items="one.mp4\n")[1], ["1 of 1"])
             os.replace(os.path.join(self.d, "out", name), os.path.join(self.d, "other.json"))
 
     def test_a_console_without_the_character_still_gets_the_whole_list(self):

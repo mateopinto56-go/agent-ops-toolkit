@@ -65,7 +65,7 @@ def main():
         a.ext = "." + a.ext
     try:
         items = read_items(a.list)
-        full, empty = outputs(a.folder, one_form(a.suffix), a.ext)
+        full, empty = outputs(a.folder, one_form(a.suffix), one_form(a.ext))
     except (OSError, ValueError) as e:
         print(f"n-of-n: {e}", file=sys.stderr)
         return 2

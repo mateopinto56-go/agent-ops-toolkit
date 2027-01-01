@@ -35,11 +35,15 @@ def replace_bytes(path, data):
         raise
 
 def say(line):
-    """Print it. If nobody reads any more, as after | head -1, the work goes on: it must not stop with half of the files written."""
+    """Print it. If it cannot be written, as after | head -1 or on a full disk, the work goes on: it must not stop with half of the files written."""
     try:
         print(line, flush=True)
-    except BrokenPipeError:
+    except OSError as exc:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        if not isinstance(exc, BrokenPipeError):
+            say.error = exc.strerror
+
+say.error = None
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -132,4 +136,5 @@ def main():
     return 0
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.exit(f"cannot write the output ({say.error}); everything else was done" if say.error else code)
